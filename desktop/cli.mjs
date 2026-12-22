@@ -1,5 +1,5 @@
 // Keep bounded, per-process scrollback.
-export const labels={running:"执行中",done:"已完成",cancelled:"已停止",error:"未完成",unknown:"状态未知"}
+export const labels={running:"执行中",done:"已完成",cancelled:"已停止",error:"执行失败",unknown:"结果待确认"}
 const MAX_CHARS=32*1024*1024, MAX_LINES=20000
 
 export function record(tasks,event,time) {

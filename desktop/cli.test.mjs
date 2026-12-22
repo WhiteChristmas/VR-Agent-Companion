@@ -1,6 +1,13 @@
 import test from "node:test"
 import assert from "node:assert/strict"
+import {readFileSync} from "node:fs"
 import {record,display,labels} from "./cli.mjs"
+
+test("Windows and PICO advertise the same release",()=>{
+  const read=path=>readFileSync(new URL(path,import.meta.url),"utf8")
+  const android=read("../app/build.gradle.kts").match(/versionName\s*=\s*"([^"]+)"/)
+  assert.equal(JSON.parse(read("./package.json")).version,android[1])
+})
 
 const now="10:00:00"
 const task=(id,status="running")=>({type:"tool",name:"run_codex_task",id,status})

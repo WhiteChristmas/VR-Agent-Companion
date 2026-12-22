@@ -2,12 +2,33 @@ import asyncio
 import json
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import websockets
 
 from agent import AgentSession
-from jobs import CodexJobs
+from jobs import CodexJobs, Job
+
+
+class ConsolePollingTest(unittest.IsolatedAsyncioTestCase):
+    async def test_only_changed_views_are_sent(self):
+        jobs = CodexJobs()
+        owner = SimpleNamespace(console_session=object(), emit=AsyncMock())
+        job = Job("a" * 32, asyncio.current_task(), owner, reader=owner.console_session)
+        jobs.active[job.key] = job
+        job.console.record("stdout", '{"type":"turn.started"}')
+        request = dict(type="cli_read", id=job.key, mode="console", version=-1)
+        await jobs.control(owner, request)
+        request["version"] = owner.emit.await_args.kwargs["version"]
+        owner.emit.reset_mock()
+        job.console.record("stderr", "warning")
+        job.console.record("stdout", '{"type":"thread.started"}')
+        await jobs.control(owner, request)
+        owner.emit.assert_not_awaited()
+        job.console.record("exit", "0")
+        await jobs.control(owner, request)
+        self.assertIn("CLI 退出码 0", owner.emit.await_args.kwargs["text"])
 
 
 class RecoveryTest(unittest.IsolatedAsyncioTestCase):

@@ -46,11 +46,12 @@ class Console:
         self.views = {kind: deque() for kind in ("console", "stdout", "stderr")}
         self.sizes = dict.fromkeys(self.views, 0)
         self.trimmed = set()
-        self.version = 0
+        self.versions = dict.fromkeys(self.views, 0)
 
     def append(self, mode, text):
         queue = self.views[mode]
         queue.append(text)
+        self.versions[mode] += 1
         self.sizes[mode] += len(text) + 1
         while self.sizes[mode] > self.LIMIT:
             self.trimmed.add(mode)
@@ -61,7 +62,6 @@ class Console:
             self.sizes[mode] -= len(queue.popleft()) + 1
 
     def record(self, stream, line):
-        self.version += 1
         if stream in ("stdout", "stderr"):
             self.append(stream, line)
         if stream == "launch":

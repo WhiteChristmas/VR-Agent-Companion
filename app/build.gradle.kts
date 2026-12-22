@@ -12,8 +12,8 @@ android {
         applicationId = "com.example.picospatialdemo.pa7f3c912"
         minSdk = 35
         targetSdk = 35
-        versionCode = 17
-        versionName = "4.2.5"
+        versionCode = 18
+        versionName = "4.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters.add("arm64-v8a") }
@@ -37,6 +37,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     androidResources {
         ignoreAssetsPattern = "gemini_avatar.glb:gemini_avatar.usdz"

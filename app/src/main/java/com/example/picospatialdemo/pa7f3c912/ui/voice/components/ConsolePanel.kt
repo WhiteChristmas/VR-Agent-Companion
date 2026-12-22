@@ -83,10 +83,10 @@ internal fun ConsolePanel(
             Button(onClick = { select(jobs[index - 1].callId) }, enabled = index > 0, size = ButtonDefaults.Small) { Text("上一个") }
             val status = when (job.status) {
                 "done" -> "已完成"
-                "error" -> "未完成"
+                "error" -> "执行失败"
                 "cancelled" -> "已停止"
                 "running" -> "执行中"
-                else -> "待确认"
+                else -> "结果待确认"
             }
             Text("Codex  ${index + 1}/${jobs.size} · $status", modifier = Modifier.weight(1f),
                 style = PicoTheme.typography.titleSmall, color = if (job.status == "error") colors.error else colors.labelPrimary)

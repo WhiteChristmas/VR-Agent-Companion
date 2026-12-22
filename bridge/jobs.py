@@ -64,8 +64,9 @@ class CodexJobs:
             if job.owner is owner:
                 job.cancel()
             return
-        if data.get("version") != job.console.version:
-            await owner.emit("cli", id=key, mode=mode, version=job.console.version, text=job.console.read(mode))
+        version = job.console.versions[mode]
+        if data.get("version") != version:
+            await owner.emit("cli", id=key, mode=mode, version=version, text=job.console.read(mode))
 
     def finish(self, job):
         self.active.pop(job.key, None)
