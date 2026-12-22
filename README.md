@@ -1,12 +1,46 @@
-# VR Agent Companion · VR 智能体伴侣
+<p align="center">
+  <img src="docs/images/naiwa.png" width="120" alt="奶蛙戴着银黑色头显">
+</p>
+<h1 align="center">VR Agent Companion · VR 智能体伴侣</h1>
+<p align="center">
+  在 PICO 里和奶蛙聊天，让电脑上的 Codex 执行任务，随时查看进度。<br>
+  Talk to Naiwa in VR and follow Codex tasks on your headset or Windows desktop.
+</p>
 
-A spatial AI companion for PICO with voice interaction, animated characters, local memory and a desktop agent that can delegate coding tasks to Codex. **Naiwa (奶蛙)** is the default character.
+<p align="center">
+  <a href="#setup--run">🚀 安装</a> ·
+  <a href="#architecture">🧩 架构</a> ·
+  <a href="#windows-control-center">🖥️ 电脑端</a> ·
+  <a href="#watching-codex">⌨️ Codex CLI</a> ·
+  <a href="#character-gallery">🎨 角色图鉴</a>
+</p>
 
-The repository is now [WhiteChristmas/VR-Agent-Companion](https://github.com/WhiteChristmas/VR-Agent-Companion). Existing installs keep the same Android application ID, bridge settings, SQLite memory and character assets. The previous launcher still works.
+![Windows 控制中心显示已连接的头显、奶蛙和正在运行的桌面测试](docs/images/overview.png)
 
-A native **PICO Spatial SDK** (`Android / Kotlin` + `SpatialUI`) client for **PICO Space Pro**. A Windows agent in `bridge/` coordinates speech, models, memory and tools over a single WebSocket.
+*Windows control center · v4.3.1. Screenshots use demo addresses and simulated task events. The character previews use the optional [Naiwa model by gyz6666](https://github.com/gyz6666/naiwa-static-model).*
+
+## Architecture
+
+![PICO connects to the Windows agent over WebSocket. The desktop uses local IPC. The agent coordinates speech, models, SQLite memory and PC tools.](docs/images/architecture.svg)
+
+The **PICO Space Pro** client renders the 3D companion and spatial controls in Kotlin with the PICO Spatial SDK and SpatialUI. The **Windows agent** manages speech, model requests, project memory and tools. The headset can connect in text mode before you grant microphone access.
+
+> [!IMPORTANT]
+> Use a trusted private network. The headset connection is unencrypted and grants access to PC tools without a pairing challenge.
+
+Existing installs keep the same Android application ID, bridge settings, SQLite memory and character assets. The previous launcher still works.
 
 ## Features
+| | Try it | What happens |
+|---|---|---|
+| 🎙️ Voice | Say **奶蛙，跳个舞** | Naiwa responds with a dance. Speak again to interrupt. |
+| 🥽 Spatial controls | Open **动作 → 编排** | Combine up to 12 steps from 40 offline gestures. |
+| 💻 Codex | Open **任务 → 查看 CLI** | Follow commands, file changes and exit codes from the headset. |
+| 🧠 Memory | Open **记忆** on Windows | Review saved facts and control whether the model can read them. |
+
+<details>
+<summary>Release notes and implementation details</summary>
+
 - **Launcher artwork (4.3.1)** — Naiwa wears a logo-free headset inspired by PICO Space Pro. The Windows and PICO launcher images share the same artwork, with a matching foreground mask for the spatial launcher. Checked the packaged APK resources and Windows icon at 16 and 32 pixels. In-headset rendering remains unverified.
 - **Windows and PICO (4.3.0)** — Both clients show the release number and matching Codex task states. The Windows build generates the app, window and tray icons from the PICO Naiwa launcher PNG. Headset CLI polling now skips unchanged views when another stream updates. Verified locally with unit tests, both builds and Windows icon extraction. Headset launch and live tray rendering were not tested.
 - **Spoken replies (4.2.5)** — Agent mode keeps the full text in chat while speech skips fenced code, reads Markdown link labels and ends lengthy answers at a sentence or phrase boundary. Verified with mocked synthesis and offline tests. Live voice and headset listening quality were not tested for this change.
@@ -15,7 +49,13 @@ A native **PICO Spatial SDK** (`Android / Kotlin` + `SpatialUI`) client for **PI
 - **PC agent** — `runtime.py` shares model instances across connections. Each `AgentSession` owns its voice detector, last six exchanges and active tasks. The headset can connect for text before granting microphone access.
 - **3D Avatar Panel** — Tap the idle mascot for “嘎嘎滴辣虾！” or say “说口头禅” or “跳个舞” in agent mode. The bundled `naiwa-gaga.wav` is synthesized speech with a custom pitch contour. The app can play it offline. With the optional laugh installed, offline taps alternate between performances after each clip ends.
 
-## Windows control center (v4.1)
+</details>
+
+## Windows control center
+
+<img align="right" src="docs/images/mini.png" width="168" alt="迷你窗口中的奶蛙和头显连接状态">
+
+Choose **迷你窗口** to keep Naiwa above other windows. During a Codex task, click the progress caption to open the CLI. Select **控制台** to return to the full window.
 
 Once the bridge environment and local avatar are set up, run `powershell -ExecutionPolicy Bypass -File desktop\build.ps1` from the repository root (Windows x64, Node/npm, .NET Framework 4.8 and WebView2 Runtime). Double-click `desktop\build\VRCompanion.exe` in place. Rebuild after replacing the character asset. The first build downloads a checksum-pinned WebView2 SDK and the dependencies in the npm lockfile.
 
@@ -23,7 +63,13 @@ Use this app or the console launcher, one at a time. The app starts its own brid
 
 The desktop shows recent transcripts and tasks in RAM, including Codex jobs that outlive a headset connection. Stopping Codex does not undo earlier changes. Project memories use the same SQLite store as the headset. The model and voice fields apply to the current service session only. The always-on-top mini window and action previews run on this PC.
 
+<br clear="all">
+
 ### Watching Codex
+
+![Codex CLI 显示示例任务的 Git 状态、测试命令、五项测试结果和退出码](docs/images/cli.png)
+
+*The example job from the overview has finished. The terminal shows both command results and the final CLI exit code.*
 
 Open **Codex CLI** or click a Codex row in Tasks. The console follows the actual `codex exec --json` subprocess launched by this companion. It shows the delegated prompt, working directory, commands, command results, files, messages and process exit. An individual command can fail even when the CLI exits successfully. Use the session selector, expand button, filter, follow and copy controls, or switch to raw JSONL and stderr. Command output appears when Codex emits it, often at command completion.
 
@@ -79,6 +125,14 @@ For coding tasks, install [Codex CLI](https://developers.openai.com/codex/nonint
    ```
 
 ## Default character · 奶蛙 (Naiwa)
+
+### Character gallery
+
+| 原装 · Classic | 绒帽 · Beanie | 耳机 · Headphones |
+|:---:|:---:|:---:|
+| ![奶蛙原装模型](docs/images/look-0.png) | ![奶蛙戴绒帽站在迷你工作室里](docs/images/look-4.png) | ![奶蛙戴耳机站在迷你工作室里](docs/images/look-5.png) |
+
+These are model renders. In **动作**, choose a look and toggle **迷你工作室** to add or remove the desk, plant and platform. See [Animated model](#animated-model) to build the local variants.
 
 ### V3.0 · User-selected spatial images
 

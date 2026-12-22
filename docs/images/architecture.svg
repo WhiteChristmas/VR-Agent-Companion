@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="358" viewBox="0 0 1060 358" font-family="Segoe UI, Arial, sans-serif">
+  <title>VR Agent Companion architecture</title>
+  <desc>The PICO client connects over a LAN WebSocket. The Windows control center uses local IPC. The agent coordinates speech, models, memory and tools.</desc>
+  <rect width="1060" height="358" rx="26" fill="#101729"/>
+  <g stroke="#95a6cb" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M288 99H405m-108-7-8 7 8 7m99-14 8 7-8 7M655 99H772m-108-7-8 7 8 7m99-14 8 7-8 7"/>
+    <path d="M530 140V179M152 218V191Q152 179 164 179H896Q908 179 908 191V218M404 179V218M656 179V218"/>
+  </g>
+  <g fill="#ccd8ef" font-size="17" text-anchor="middle">
+    <text x="346" y="81">WebSocket</text><text x="713" y="81">Local IPC</text>
+  </g>
+  <g transform="translate(38 36)">
+    <rect width="250" height="104" rx="18" fill="#1d2942" stroke="#354564" stroke-width="2"/>
+    <path transform="translate(17 36)" d="M3 9Q4 6 8 6H24Q28 6 29 9L31 22Q30 28 23 26L18 22Q16 20 14 22L9 26Q2 28 1 22Z M9 14h2m10 0h2" fill="none" stroke="#8cd9ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="64" y="46" fill="#ffffff" font-size="22" font-weight="bold">PICO Space Pro</text>
+    <text x="64" y="74" fill="#c2cee7" font-size="19">3D avatar + voice</text>
+  </g>
+  <g transform="translate(405 36)">
+    <rect width="250" height="104" rx="18" fill="#382f68" stroke="#ab8eff" stroke-width="2"/>
+    <path transform="translate(17 36)" d="M6 9H26Q29 9 29 12V24Q29 27 26 27H6Q3 27 3 24V12Q3 9 6 9M16 9V3M11 16V20M21 16V20" fill="none" stroke="#d4c3ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="64" y="46" fill="#ffffff" font-size="22" font-weight="bold">Local agent</text>
+    <text x="64" y="74" fill="#c2cee7" font-size="19">Windows · Python</text>
+  </g>
+  <g transform="translate(772 36)">
+    <rect width="250" height="104" rx="18" fill="#1d2942" stroke="#354564" stroke-width="2"/>
+    <path transform="translate(17 36)" d="M4 4H28Q30 4 30 6V21Q30 23 28 23H4Q2 23 2 21V6Q2 4 4 4M16 23V29M9 29H23M7 10H11M7 15H19" fill="none" stroke="#8cd9ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="64" y="46" fill="#ffffff" font-size="22" font-weight="bold">Control center</text>
+    <text x="64" y="74" fill="#c2cee7" font-size="19">Desktop + tray</text>
+  </g>
+  <g transform="translate(38 218)">
+    <rect width="228" height="104" rx="18" fill="#1d2942" stroke="#354564" stroke-width="2"/>
+    <path transform="translate(17 36)" d="M3 13V19M9 8V24M16 2V30M23 8V24M29 13V19" fill="none" stroke="#67e1bf" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="64" y="46" fill="#ffffff" font-size="22" font-weight="bold">Speech</text>
+    <text x="64" y="74" fill="#c2cee7" font-size="19">ASR + TTS</text>
+  </g>
+  <g transform="translate(290 218)">
+    <rect width="228" height="104" rx="18" fill="#1d2942" stroke="#354564" stroke-width="2"/>
+    <path transform="translate(17 36)" d="M13 4Q14 15 25 16Q14 17 13 29Q12 17 1 16Q12 15 13 4ZM26 2V10M22 6H30" fill="none" stroke="#ffcf76" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="64" y="46" fill="#ffffff" font-size="22" font-weight="bold">Model</text>
+    <text x="64" y="74" fill="#c2cee7" font-size="19">Chat + vision</text>
+  </g>
+  <g transform="translate(542 218)">
+    <rect width="228" height="104" rx="18" fill="#1d2942" stroke="#354564" stroke-width="2"/>
+    <path transform="translate(17 36)" d="M3 8A13 5 0 1 0 29 8A13 5 0 1 0 3 8M3 8V24A13 5 0 0 0 29 24V8M3 16A13 5 0 0 0 29 16" fill="none" stroke="#67e1bf" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="64" y="46" fill="#ffffff" font-size="22" font-weight="bold">Memory</text>
+    <text x="64" y="74" fill="#c2cee7" font-size="19">SQLite</text>
+  </g>
+  <g transform="translate(794 218)">
+    <rect width="228" height="104" rx="18" fill="#1d2942" stroke="#354564" stroke-width="2"/>
+    <path transform="translate(17 36)" d="M4 7L13 16L4 25M17 25H29" fill="none" stroke="#ffcf76" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="64" y="46" fill="#ffffff" font-size="22" font-weight="bold">Tools</text>
+    <text x="64" y="74" fill="#c2cee7" font-size="19">Codex CLI + PC</text>
+  </g>
+</svg>
