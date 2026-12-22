@@ -108,7 +108,7 @@ class MotionSmokeTest {
                             vm.uiState.first { s -> s.console?.let { it.mode == mode && it.text.contains(expected) } == true }
                         }
                         send(Event.ReadConsole(id, "stderr", cancel = true))
-                        vm.uiState.first { s -> s.toolActivities.any { it.callId == id && it.status == "error" } }
+                        vm.uiState.first { s -> s.toolActivities.any { it.callId == id && it.status == "cancelled" } }
                     }
                 }
             }

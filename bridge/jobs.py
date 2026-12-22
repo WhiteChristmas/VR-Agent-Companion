@@ -7,6 +7,13 @@ from vr_console import Console
 
 from websockets.exceptions import ConnectionClosed
 
+STOPPED = "Codex 任务已停止，已完成的修改会保留。"
+OUTCOMES = {
+    "done": "Codex 任务已完成，结果在任务面板里。",
+    "error": "Codex 任务执行失败，请查看任务面板。",
+    "cancelled": STOPPED,
+}
+
 
 @dataclass
 class Job:
@@ -18,6 +25,11 @@ class Job:
     cancel_requested: bool = False
     console: Console = field(default_factory=Console)
     reader: object = None
+
+    def cancel(self):
+        if self.status == "running" and not self.cancel_requested and self.task:
+            self.cancel_requested = True
+            self.task.cancel()
 
 
 class CodexJobs:
@@ -49,9 +61,8 @@ class CodexJobs:
             await owner.emit("cli", id=key, mode=mode, version=-2, text="记录已过期或不属于本次连接。")
             return
         if data["type"] == "cli_cancel":
-            if job.owner is owner and job.status == "running" and not job.cancel_requested:
-                job.cancel_requested = True
-                job.task.cancel()
+            if job.owner is owner:
+                job.cancel()
             return
         if data.get("version") != job.console.version:
             await owner.emit("cli", id=key, mode=mode, version=job.console.version, text=job.console.read(mode))
@@ -85,7 +96,7 @@ class CodexJobs:
         if owner is None:
             return
         if status != "running":
-            owner.last_task = "Codex 任务已完成，结果在任务面板里。" if status == "done" else "Codex 任务执行失败，请查看任务面板。"
+            owner.last_task = OUTCOMES.get(status, "任务结果未知。")
         try:
             await owner.emit("tool", id=job.key, name="run_codex_task", status=status, summary=job.summary, cli=True)
             if status != "running" and not owner.listening and (not owner.turn or owner.turn.done()):
@@ -101,7 +112,7 @@ class CodexJobs:
         available = []
         for key in requested:
             job = self.finished.get(key)
-            if job and job.status in ("done", "error"):
+            if job and job.status in OUTCOMES:
                 job.reader = owner.console_session
                 available.append(key)
         await owner.emit("console_access", requested=requested, available=available)
@@ -123,8 +134,7 @@ class CodexJobs:
                 owner.tasks.add(job.task)
                 job.task.add_done_callback(owner.tasks.discard)
             else:
-                owner.last_task = {"done": "Codex 任务已完成，结果在任务面板里。",
-                                   "error": "Codex 任务执行失败，请查看任务面板。"}.get(job.status, "任务结果未知。")
+                owner.last_task = OUTCOMES.get(job.status, "任务结果未知。")
             await owner.emit("tool", id=key, name="run_codex_task", status=job.status, cli=True,
                              summary="已恢复 · " + job.summary)
         if owner.tasks:

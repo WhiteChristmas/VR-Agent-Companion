@@ -346,6 +346,22 @@ class VoiceViewModelTest {
     }
 
     @Test
+    fun cancelledTaskKeepsLogAndShowsStopped() = runTest {
+        runCurrent()
+        val id = "c".repeat(32)
+        val tasks = TaskRecovery()
+        tasks.select("ws://first")
+        tasks.observe("run_codex_task", id, "running", true)
+        tasks.observe("run_codex_task", id, "cancelled", true)
+        assertEquals(listOf(id), tasks.consoles())
+        assertTrue(tasks.snapshot().isEmpty())
+        fakeRepo.emit(VoiceBridgeEvent.ToolUpdate("run_codex_task", "cancelled", "[3.1s] 已停止", id, true))
+        runCurrent()
+        assertEquals("Codex 已停止 [3.1s]", viewModel.uiState.value.taskNotice)
+        assertEquals(id, viewModel.uiState.value.noticeConsoleId)
+    }
+
+    @Test
     fun finishedLogsAreSeparateFromWorkAndBoundToAddress() {
         val tasks = TaskRecovery()
         tasks.select("ws://first")

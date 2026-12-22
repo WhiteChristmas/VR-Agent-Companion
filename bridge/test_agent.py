@@ -20,6 +20,30 @@ from workspace_tools import execute_tool, tool_declarations
 
 
 class AgentTest(unittest.IsolatedAsyncioTestCase):
+    async def test_stop_ends_model_turn_without_retry(self):
+        started = asyncio.Event()
+
+        async def blocked(*args, **kwargs):
+            started.set()
+            await asyncio.Future()
+
+        async def answer(history, text, facts, execute):
+            await execute("run_codex_task", {"prompt": "检查项目"})
+            await execute("run_dev_command", {"command": "git status"})
+
+        self.agent.execute = AsyncMock(side_effect=blocked)
+        self.brain.answer.side_effect = answer
+        turn = asyncio.create_task(self.agent.respond("请检查项目"))
+        await asyncio.wait_for(started.wait(), 2)
+        job = next(iter(self.agent.jobs.active.values()))
+        job.cancel()
+        job.cancel()
+        await asyncio.wait_for(turn, 2)
+        self.agent.execute.assert_awaited_once()
+        self.assertEqual("cancelled", job.status)
+        self.assertIn("已停止", self.agent.last_task)
+        self.assertIn("已停止", self.agent.history[-1][1])
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

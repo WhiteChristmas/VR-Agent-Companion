@@ -78,9 +78,8 @@ class Desktop:
         kind = data.get("type")
         if kind == "cancel":
             job = self.runtime.jobs.active.get(data.get("id"))
-            if job and job.status == "running" and not job.cancel_requested:
-                job.cancel_requested = True
-                job.task.cancel()
+            if job:
+                job.cancel()
         elif kind == "tune":
             speaker = self.runtime.speaker
             provider = data.get("voice")

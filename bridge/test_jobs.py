@@ -105,7 +105,7 @@ class RecoveryTest(unittest.IsolatedAsyncioTestCase):
             await owner.send(read)
             self.assertEqual("diagnostic", (await page(owner))["text"])
             await owner.send(stop)
-            self.assertIn("停止", (await self.tool(owner, "error"))["summary"])
+            self.assertIn("停止", (await self.tool(owner, "cancelled"))["summary"])
             self.assertTrue(self.cancelled.is_set())
 
     async def test_restore_finished_logs_without_task_replay(self):

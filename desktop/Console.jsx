@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useRef,useState} from "react"
 import {Terminal,Copy,Maximize2,Minimize2,ArrowDown,Square,Check} from "lucide-react"
-import {display} from "./cli.mjs"
+import {display,labels} from "./cli.mjs"
 import "./console.css"
 
 const modes={console:"终端",stdout:"原始 JSONL",stderr:"标准错误"}
@@ -34,7 +34,7 @@ export function Console({jobs,selected,select,stop}){
     <select aria-label="任务会话" value={job.id} onChange={e=>select(e.target.value)}>
       {jobs.map(t=><option value={t.id} key={t.id}>{t.started} · {t.title?.slice(0,70)||"Codex 任务"}</option>)}
     </select>
-    <span className={live?"onair":""}>{live?"运行中":job.status==="done"?"已结束":job.status==="error"?"未完成":"状态未知"}</span>
+    <span className={live?"onair":""}>{labels[job.status]||labels.unknown}</span>
     {live&&<button className="stop" onClick={()=>stop(job.id)}><Square/>停止</button>}
     <button title={wide?"还原 (Esc)":"展开终端"} onClick={()=>expand(!wide)}>{wide?<Minimize2/>:<Maximize2/>}</button>
    </div>
@@ -55,7 +55,7 @@ export function Console({jobs,selected,select,stop}){
     {job.trimmed&&<div className="fail">已达到本次运行的显示上限，较早的输出已移除。</div>}
     {output.map((o,i)=><div key={i} className={"entry "+o.kind}>{mode==="console"&&<time>{o.time}</time>}<code>{o.text||" "}</code></div>)}
     {!output.length&&<div className="meta">{query?"未找到匹配内容":live?"等待 CLI 输出…":"该视图暂无输出"}</div>}
-    {!live&&job.status!=="done"&&mode==="console"&&!query&&<div className="fail">{job.summary}</div>}
+    {!live&&job.status!=="done"&&mode==="console"&&!query&&<div className={job.status==="cancelled"?"meta":"fail"}>{job.summary}</div>}
    </div>
    <div className="bar foot">
     <span>{job.commands||0} 条命令</span>

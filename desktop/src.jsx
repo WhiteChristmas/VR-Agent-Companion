@@ -3,7 +3,7 @@ import {createRoot} from "react-dom/client"
 import {LayoutGrid,MessageCircle,Layers,Brain,Settings,Glasses,Box,ArrowUpRight,AudioLines,Terminal,Mic,Power,Check,Clock3,ChevronRight,PictureInPicture2,Minus,Plus,Trash2,Radio,Copy,Wifi,ChevronLeft,AlertCircle,LoaderCircle,Sparkles} from "lucide-react"
 import {Avatar} from "./Avatar"
 import {Console} from "./Console"
-import {record} from "./cli.mjs"
+import {record,labels} from "./cli.mjs"
 import "./styles.css"
 
 // Keep the Windows process pipe independent of the user's console code page.
@@ -12,7 +12,6 @@ const send=(type,params={})=>window.chrome.webview.postMessage(JSON.stringify({t
 const pages=[["概览",LayoutGrid],["对话",MessageCircle],["任务",Layers],["记忆",Brain],["角色",Box],["设置",Settings],["Codex CLI",Terminal]]
 const status={starting:"正在启动",stopped:"服务已停止",listening:"服务运行中"}
 const names={run_codex_task:"Codex 任务",run_dev_command:"电脑命令",local_time:"查询时间",read_workspace_file:"读取文件",list_workspace_files:"查看目录",open_on_pc:"打开应用"}
-const labels={running:"执行中",done:"已完成",error:"未完成",unknown:"状态未知"}
 function App(){
   const [selected,select]=useState("")
   function openCli(id){select(id);go(6)}
@@ -73,7 +72,7 @@ function App(){
     {live?<button className="caption" onClick={()=>{openCli(live.id);send("mini")}}>Codex · {live.stage||"执行中"}</button>:<b>奶蛙 · {connected?"已连接":status[service.type]}</b>}</div>
   return <><aside><div className="brand"><em><Glasses/></em><div>VR Agent<small>Companion</small></div></div>
    {[0,1,2,6,3,4,5].map(i=>{const [name,Icon]=pages[i];return <button key={i} className={page===i?"selected":""} onClick={()=>i===6?openCli(live?.id||jobs[0]?.id):go(i)}><Icon/>{name}{i===2&&running>0&&<small>{running}</small>}{i===6&&live&&<Radio/>}</button>})}
-   <div className="bottom"><button onClick={()=>send("mini")}><PictureInPicture2/>迷你窗口</button><small>Windows · v4.1</small></div></aside>
+   <div className="bottom"><button onClick={()=>send("mini")}><PictureInPicture2/>迷你窗口</button><small>Windows · v4.2.4</small></div></aside>
    <main><header><h1>{pages[page][0]}</h1><span className={"pill "+(online?"online":"")}><span/>{status[service.type]}</span>
     <button onClick={()=>send("hide")} title="隐藏到系统托盘"><Minus/>收起到托盘</button></header>
     {warning&&<div className="warning" onClick={()=>W("")}>{warning} ×</div>}

@@ -22,7 +22,7 @@ internal class TaskRecovery {
             if (pending.size > 30) pending.remove(pending.first())
         } else {
             pending.remove(id)
-            if (cli && (status == "done" || status == "error")) {
+            if (cli && status in setOf("done", "error", "cancelled")) {
                 finished.add(id)
                 if (finished.size > 30) finished.remove(finished.first())
             }

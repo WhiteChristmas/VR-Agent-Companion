@@ -26,7 +26,9 @@ Open **Codex CLI** or click a Codex row in Tasks. The console follows the actual
 
 This is a read-only process monitor with a stop control. It cannot attach to unrelated shells. Raw output can contain private data. Review it before sharing. The WebView holds up to 100 tasks, 20,000 lines or 32 Mi characters across sessions in memory, with an explicit notice when earlier output is removed. Restarting the app clears that history.
 
-### Headset CLI (4.2.3)
+### Headset CLI (4.2.4)
+
+In Agent mode an explicit stop from the headset or desktop ends the current tool sequence. Both clients show **已停止** and retain the log. Earlier file changes remain in place. A stopped job is distinct from a command failure or a transport disconnect.
 
 When the headset automatically reconnects to the same address it requests access to recent finished logs separately from running tasks. This keeps the original outcome and avoids repeat notifications. Clearing the feed, changing servers or disconnecting manually clears the finished IDs. If the PC has dropped a log, the headset retains the task summary.
 

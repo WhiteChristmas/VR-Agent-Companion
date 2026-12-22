@@ -84,6 +84,7 @@ internal fun ConsolePanel(
             val status = when (job.status) {
                 "done" -> "已完成"
                 "error" -> "未完成"
+                "cancelled" -> "已停止"
                 "running" -> "执行中"
                 else -> "待确认"
             }

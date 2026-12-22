@@ -12,7 +12,7 @@ from collections import deque
 from commands import (
     GESTURES, HELP, PERFORMANCES, gesture_sequence, local_reply, normalize_cue, pet_reply, reply_gesture,
 )
-from jobs import CodexJobs
+from jobs import CodexJobs, STOPPED
 from speech import Endpoint, play_reply
 from voice_turns import WakeGate, synthesize_ahead
 
@@ -38,6 +38,10 @@ def final_reply(reply, outcomes):
     if not reply or re.match(r"^(?:好[的嘞]?[，！。 ]*)?我(?:这就|马上|现在就|去做)", reply):
         return "电脑任务已执行，结果在任务详情里。"
     return reply
+
+
+class TaskStopped(Exception):
+    """End this model turn without sending a stopped command back for retry."""
 
 
 class AgentSession:
@@ -127,9 +131,9 @@ class AgentSession:
                 return await self.jobs.publish(job, summary, status)
             await self.emit("tool", id=key, name=name, status=status, summary=summary[:600])
 
-        await update("正在执行…")
-        await self.mood("working")
         try:
+            await update("正在执行…")
+            await self.mood("working")
             extra = {}
             if job:
                 extra["on_cli"] = lambda stream, line: self.jobs.record(job, stream, line)
@@ -137,7 +141,8 @@ class AgentSession:
         except asyncio.CancelledError:
             if not job or not job.cancel_requested:
                 raise
-            result = {"error": "已在电脑端停止 Codex，已完成的修改仍会保留。"}
+            await update(f"[{time.monotonic() - start:.1f}s] {STOPPED}", "cancelled")
+            return {"cancelled": True}
         except Exception as exc:
             result = {"error": type(exc).__name__}
         error = "error" in result or result.get("exit_code", 0) != 0
@@ -206,6 +211,8 @@ class AgentSession:
 
                 async def execute_turn(name, args):
                     result = await self.run_tool(name, args)
+                    if name == "run_codex_task" and result.get("cancelled"):
+                        raise TaskStopped
                     if name != "local_time":
                         failed = "error" in result or result.get("exit_code", 0) != 0
                         outcomes.append("error" if failed else "done")
@@ -213,12 +220,16 @@ class AgentSession:
 
                 try:
                     reply = await self.brain.answer(self.history, text, facts, execute_turn)
+                except TaskStopped:
+                    reply = STOPPED
+                    local = True
                 except Exception:
                     if not outcomes:
                         raise
                     # A failed model follow-up must not replay an executed command.
                     reply = ""
-                reply = final_reply(reply, outcomes)
+                if not local:
+                    reply = final_reply(reply, outcomes)
                 if not reply:
                     raise ValueError("Empty model response")
                 self.history.extend([("user", text), ("assistant", reply)])

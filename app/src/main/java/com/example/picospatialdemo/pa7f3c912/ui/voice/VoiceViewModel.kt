@@ -329,7 +329,7 @@ class VoiceViewModel(
             is VoiceBridgeEvent.ConsoleAccess -> _uiState.update { state ->
                 state.copy(toolActivities = state.toolActivities.map { task ->
                     if (task.callId in event.requested && task.name == "run_codex_task" &&
-                        task.status in setOf("done", "error")) {
+                        task.status in setOf("done", "error", "cancelled")) {
                         val accessible = task.callId in event.available
                         task.copy(cli = accessible, expired = !accessible)
                     } else task
@@ -383,6 +383,7 @@ class VoiceViewModel(
                     val notice = when (event.status) {
                         "running" -> "$label ${step ?: "正在执行"} $elapsed".trim()
                         "done" -> "$label 已完成 $elapsed".trim()
+                        "cancelled" -> "$label 已停止 $elapsed".trim()
                         "error" -> "$label 执行失败，请查看任务详情"
                         else -> ""
                     }

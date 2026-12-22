@@ -1,10 +1,17 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import {record,display} from "./cli.mjs"
+import {record,display,labels} from "./cli.mjs"
 
 const now="10:00:00"
 const task=(id,status="running")=>({type:"tool",name:"run_codex_task",id,status})
 const cli=(id,line,stream="stdout")=>({type:"cli",id,stream,line})
+
+test("stopping retains prior output and has its own label",()=>{
+  let tasks=[]
+  for(const e of [task("a"),cli("a","before stop"),task("a","cancelled")])tasks=record(tasks,e,now)
+  assert.equal(labels[tasks[0].status],"已停止")
+  assert.equal(tasks[0].entries[0].line,"before stop")
+})
 
 test("concurrent tasks retain every stream across ticks and completion",()=>{
   const data="测".repeat(9000)

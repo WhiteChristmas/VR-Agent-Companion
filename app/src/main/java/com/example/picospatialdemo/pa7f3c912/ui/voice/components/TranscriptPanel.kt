@@ -160,6 +160,7 @@ private fun ToolCard(tool: ToolActivity, openConsole: (String) -> Unit) {
     val (label, tint) = when (tool.status) {
         "running" -> "执行中" to colors.alert
         "error" -> "失败" to colors.error
+        "cancelled" -> "已停止" to colors.labelSecondary
         "unknown" -> "结果待确认" to colors.labelSecondary
         "done" -> "已完成" to colors.interaction
         else -> tool.status to colors.labelSecondary

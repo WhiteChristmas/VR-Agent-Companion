@@ -67,8 +67,8 @@ class DesktopTest(unittest.IsolatedAsyncioTestCase):
         key = next(iter(self.jobs.active))
         self.desktop.command(dict(type="cancel", id=key))
         result = await asyncio.wait_for(task, 2)
-        self.assertIn("停止", result["error"])
-        self.assertEqual("error", self.publish.call_args.kwargs["status"])
+        self.assertTrue(result["cancelled"])
+        self.assertEqual("cancelled", self.publish.call_args.kwargs["status"])
 
     async def test_cli_stream_correlates_with_job_but_never_goes_to_headset(self):
         async def execute(name, args, root, on_progress, on_cli):
