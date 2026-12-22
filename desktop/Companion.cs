@@ -59,16 +59,7 @@ class Companion : Form {
         menu.Items.Add("退出并停止服务", null, (s,e) => Quit());
         tray.ContextMenuStrip = menu;
         tray.Text = Product;
-        using (var bitmap = new Bitmap(64,64)) {
-            using (var g = Graphics.FromImage(bitmap)) {
-                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                g.FillEllipse(Brushes.MediumSlateBlue, 1, 1, 62, 62);
-                g.FillEllipse(Brushes.White, 12, 18, 40, 28);
-                g.FillEllipse(Brushes.MidnightBlue, 21, 26, 7, 12);
-                g.FillEllipse(Brushes.MidnightBlue, 36, 26, 7, 12);
-            }
-            Icon = Icon.FromHandle(bitmap.GetHicon());
-        }
+        Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         tray.Icon = Icon;
         tray.DoubleClick += (s,e) => Restore();
         tray.Visible = !smoke;

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2=".7" y2="1">
+      <stop stop-color="#a193ff"/><stop offset=".42" stop-color="#7961fa"/><stop offset="1" stop-color="#4231bb"/>
+    </linearGradient>
+    <linearGradient id="shell" x2=".18" y2="1">
+      <stop stop-color="white"/><stop offset=".52" stop-color="#f1f6ff"/><stop offset="1" stop-color="#bbbcfc"/>
+    </linearGradient>
+    <linearGradient id="visor" x2=".3" y2="1">
+      <stop stop-color="#49448c"/><stop offset=".55" stop-color="#211e55"/><stop offset="1" stop-color="#131136"/>
+    </linearGradient>
+    <linearGradient id="light" x2="0" y2="1">
+      <stop stop-color="#f4ffff"/><stop offset="1" stop-color="#60edff"/>
+    </linearGradient>
+    <filter id="shade" x="-30%" y="-30%" width="160%" height="180%"><feGaussianBlur stdDeviation="9"/></filter>
+    <path id="head" d="M128 70C65 70 35 75 31 124L29 146C26 194 62 215 99 197C124 185 132 185 157 197C194 215 230 194 227 146L225 124C221 75 191 70 128 70Z"/>
+  </defs>
+  <rect x="4" y="4" width="248" height="248" rx="63" fill="url(#sky)"/>
+  <rect x="5.5" y="5.5" width="245" height="245" rx="62" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="3"/>
+  <use href="#head" fill="#251776" opacity=".65" transform="translate(0 12)" filter="url(#shade)"/>
+  <use href="#head" fill="#928fea" transform="translate(0 5)"/>
+  <use href="#head" fill="url(#shell)"/>
+  <path d="M128 90C72 90 53 92 50 127L48 147C46 178 66 191 94 179C118 168 138 168 162 179C190 191 210 178 208 147L206 127C203 92 184 90 128 90Z" fill="url(#visor)" stroke="#fff" stroke-width="3"/>
+  <g fill="url(#light)">
+    <rect x="83" y="112" width="19" height="36" rx="9.5"/>
+    <rect x="154" y="112" width="19" height="36" rx="9.5"/>
+  </g>
+  <path d="M116 147Q128 160 140 147" fill="none" stroke="#89f5ff" stroke-width="7" stroke-linecap="round"/>
+  <path d="M180 17Q184 43 209 46Q184 50 180 75Q176 50 151 46Q176 43 180 17Z" fill="#fff5b3"/>
+  <circle cx="143" cy="31" r="5" fill="white"/>
+</svg>

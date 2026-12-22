@@ -17,9 +17,10 @@ if (!(Test-Path node_modules/.bin/esbuild.cmd)) {
 npm.cmd run build
 if ($LASTEXITCODE) { throw 'UI build failed' }
 Copy-Item index.html build/ui
+Copy-Item companion.svg build/ui
 $asset = '../app/src/main/assets/naiwa-animated.glb'
 if (Test-Path $asset) { Copy-Item $asset build/ui/avatar.glb }
-& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /out:build/VRCompanion.exe /r:System.Web.Extensions.dll /r:build/Microsoft.Web.WebView2.Core.dll /r:build/Microsoft.Web.WebView2.WinForms.dll Companion.cs
+& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /win32icon:companion.ico /out:build/VRCompanion.exe /r:System.Web.Extensions.dll /r:build/Microsoft.Web.WebView2.Core.dll /r:build/Microsoft.Web.WebView2.WinForms.dll Companion.cs
 if ($LASTEXITCODE) { throw 'Desktop build failed' }
 } finally {
     Pop-Location
