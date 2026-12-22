@@ -59,6 +59,16 @@ class VoiceViewModelTest {
     }
 
     @Test
+    fun onlyPrivateDiscoveredEndpointsAreOffered() {
+        fun address(host: String, port: Int) =
+            com.example.picospatialdemo.pa7f3c912.ui.voice.components.discoveredAddress(java.net.InetAddress.getByName(host), port)
+        assertEquals("192.168.31.114:8765", address("192.168.31.114", 8765))
+        assertNull(address("8.8.8.8", 8765))
+        assertNull(address("127.0.0.1", 8765))
+        assertNull(address("192.168.31.114", 0))
+    }
+
+    @Test
     fun consoleMatchesSelectedTaskAndModeAndRejectsStaleResponses() = runTest {
         runCurrent()
         fakeRepo.emit(VoiceBridgeEvent.Status(ConnectionPhase.CONNECTED, "ready"))

@@ -129,6 +129,7 @@ fun WorkspaceBar(state: VoiceUiState, tab: Int, onSelect: (Int) -> Unit, onEvent
             title = { Text("连接设置") },
             content = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (!locked) DiscoveredComputers { address = it }
                     Text("电脑地址", style = PicoTheme.typography.labelMedium)
                     TextField(
                         value = address,

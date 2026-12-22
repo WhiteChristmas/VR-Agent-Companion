@@ -36,6 +36,12 @@ To test without calling a model, run `uv run --project bridge python bridge/cons
 
 ## Setup & Run
 
+### 4.2.0 · Find a computer on the LAN
+
+Run `uv sync` in `bridge` after upgrading and restart the Windows client. When the bridge binds to a specific private IPv4 address it advertises `_vrcompanion._tcp` over mDNS. Disable this with `VR_DISCOVERY=0` in `bridge/.env`. Wildcard and loopback binds do not advertise.
+
+While disconnected, open **连接设置** on the headset. Select the address matching the Windows dashboard, save it, then connect. The app only browses while the address editor is open. Discovery does not authenticate the computer. Use a trusted LAN and enter the address manually if multicast is filtered.
+
 ### 1. PC Bridge (`bridge/`)
 For coding tasks, install [Codex CLI](https://developers.openai.com/codex/noninteractive/) on the bridge PC and run `codex login` under the same Windows account. Verify with `codex login status`. The bridge runs `codex exec --json --sandbox workspace-write` in the workspace, with a 180-second timeout.
 

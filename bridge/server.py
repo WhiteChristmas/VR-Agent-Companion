@@ -23,6 +23,7 @@ from runtime import AgentRuntime, MAX_MESSAGE_BYTES
 from speech import LivePcm
 from workspace_tools import execute_tool, tool_declarations
 from extensions import install_extensions
+from discovery import discovery
 
 BRIDGE_DIR = Path(__file__).resolve().parent
 DEFAULT_WORKSPACE = Path(os.environ.get("PICO_WORKSPACE_ROOT", BRIDGE_DIR.parent)).resolve()
@@ -367,7 +368,8 @@ async def serve(host: str, port: int, workspace: Path, desktop=None) -> None:
         if desktop:
             desktop.listening(runtime if mode != "live" else None)
         log_event(f"PICO VR Voice Bridge listening on ws://{host}:{port} (workspace={workspace})")
-        await asyncio.Future()
+        async with discovery(host, port):
+            await asyncio.Future()
 
 
 def main() -> None:
