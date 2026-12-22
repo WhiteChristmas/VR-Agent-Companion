@@ -70,7 +70,6 @@ fun VoicePanelScreen(
     }
 
     LaunchedEffect(Unit) {
-        preferences.getString("address", null)?.let { viewModel.onEvent(Event.ServerAddressChanged(it)) }
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         viewModel.onEvent(Event.MicPermissionUpdated(granted))

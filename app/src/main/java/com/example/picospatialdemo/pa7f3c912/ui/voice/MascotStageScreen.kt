@@ -3,7 +3,6 @@ package com.example.picospatialdemo.pa7f3c912.ui.voice
 import android.Manifest
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
-import android.content.Context
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -35,7 +34,6 @@ fun MascotStageScreen(
     val context = LocalContext.current
     val navigator = LocalSpatialNavigator.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val preferences = remember(context) { context.getSharedPreferences("voice", Context.MODE_PRIVATE) }
     var listenAfterPermission by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -49,15 +47,6 @@ fun MascotStageScreen(
     }
 
     LaunchedEffect(Unit) {
-        val headwear = preferences.getString("headwear", null)
-        viewModel.onEvent(Event.ChangeOutfit(Outfit(
-            Headwear.entries.find { it.name == headwear } ?: Headwear.NONE,
-            preferences.getBoolean("studio", false),
-        )))
-        viewModel.onEvent(Event.BreakReminders(preferences.getBoolean("breakReminders", false)))
-        val savedStyle = preferences.getString("idleStyle", null)
-        IdleStyle.entries.find { it.name == savedStyle }?.let { viewModel.onEvent(Event.ChangeIdleStyle(it)) }
-        preferences.getString("address", null)?.let { viewModel.onEvent(Event.ServerAddressChanged(it)) }
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         viewModel.onEvent(Event.MicPermissionUpdated(granted))
