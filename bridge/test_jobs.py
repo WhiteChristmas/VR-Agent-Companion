@@ -108,6 +108,29 @@ class RecoveryTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("停止", (await self.tool(owner, "error"))["summary"])
             self.assertTrue(self.cancelled.is_set())
 
+    async def test_restore_finished_logs_without_task_replay(self):
+        key = await self.detach()
+        self.finish.set()
+        async with asyncio.timeout(2):
+            while key not in self.jobs.finished:
+                await asyncio.sleep(.01)
+        missing = "0" * 32
+        async with websockets.connect(self.url) as socket, asyncio.timeout(3):
+            await socket.send(json.dumps(dict(type="start", resume_consoles=[key, key, missing, None])))
+            await socket.send(json.dumps(dict(type="cli_read", id=key, mode="stderr")))
+            access = None
+            while True:
+                event = json.loads(await socket.recv())
+                self.assertNotEqual("tool", event["type"])
+                if event["type"] == "console_access":
+                    access = event
+                if event["type"] == "cli":
+                    self.assertEqual("diagnostic", event["text"])
+                    break
+            self.assertEqual([key, missing], access["requested"])
+            self.assertEqual([key], access["available"])
+        self.execute.assert_awaited_once()
+
     async def test_finished_console_after_reconnect(self):
         key = await self.detach()
         self.finish.set()

@@ -327,6 +327,7 @@ class AgentSession:
                     await self.emit("status", state="connected", detail="本地助手已连接", audio_input=bool(self.endpoint),
                                     vision_model=self.brain.model if self.brain else "")
                     await self.jobs.resume(self, data.get("resume_tasks", []))
+                    await self.jobs.restore_consoles(self, data.get("resume_consoles"))
                     if self.memory is not None:
                         reminder = await asyncio.to_thread(self.memory.take_reminder)
                         if reminder:

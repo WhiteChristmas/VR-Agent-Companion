@@ -109,6 +109,8 @@ class BridgeVoiceRepository(
         val start = JSONObject().put("type", "start").put("thinking_level", "low")
         val pending = recovery.snapshot()
         if (pending.isNotEmpty()) start.put("resume_tasks", JSONArray(pending))
+        val consoles = recovery.consoles()
+        if (consoles.isNotEmpty()) start.put("resume_consoles", JSONArray(consoles))
         webSocket?.send(start.toString())
     }
 
@@ -156,6 +158,8 @@ class BridgeVoiceRepository(
     override fun requestConsole(id: String, mode: String, version: Long, cancel: Boolean): Boolean =
         webSocket?.send(JSONObject().put("type", if (cancel) "cli_cancel" else "cli_read")
             .put("id", id).put("mode", mode).put("version", version).toString()) == true
+
+    override fun clearConsoleHistory() = recovery.clearConsoles()
 
     override fun sendText(text: String) {
         val trimmed = text.trim()
@@ -211,8 +215,18 @@ class BridgeVoiceRepository(
                 json.optString("text").takeLast(140_000),
             ))
 
+            "console_access" -> {
+                fun ids(key: String): Set<String> {
+                    val array = json.optJSONArray(key) ?: return emptySet()
+                    return (0 until minOf(array.length(), 30)).map { array.optString(it) }.toSet()
+                }
+                val requested = ids("requested").intersect(recovery.consoles().toSet())
+                val available = ids("available").intersect(requested)
+                recovery.retainConsoles(requested, available)
+                _events.tryEmit(VoiceBridgeEvent.ConsoleAccess(requested, available))
+            }
             "tool" -> {
-                recovery.observe(json.optString("name"), json.optString("id"), json.optString("status"))
+                recovery.observe(json.optString("name"), json.optString("id"), json.optString("status"), json.optBoolean("cli"))
                 _events.tryEmit(
                     VoiceBridgeEvent.ToolUpdate(
                         name = json.optString("name"),

@@ -32,6 +32,7 @@ data class ToolActivity(
     val summary: String,
     val callId: String = "",
     val cli: Boolean = false,
+    val expired: Boolean = false,
 )
 
 enum class PetMood {
@@ -44,6 +45,7 @@ enum class PetMood {
 
 /** Events emitted by [com.example.picospatialdemo.pa7f3c912.data.repository.VoiceAgentRepository]. */
 sealed interface VoiceBridgeEvent {
+    data class ConsoleAccess(val requested: Set<String>, val available: Set<String>) : VoiceBridgeEvent
     data class Status(val phase: ConnectionPhase, val detail: String, val agentBusy: Boolean = false) :
         VoiceBridgeEvent
 

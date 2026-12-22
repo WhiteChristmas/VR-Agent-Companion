@@ -64,6 +64,7 @@ internal fun ConsolePanel(
         } while (running)
     }
     val content = when {
+        job.expired -> "电脑端日志已过期或服务已重启。任务结果仍保留在下方。"
         !connected -> if (state.phase != ConnectionPhase.CONNECTED) "连接已断开。" else "此任务仅有摘要，请使用新版电脑端的本地 Agent。"
         page == null || page.version == -1L -> "正在读取…"
         page.text.isNotEmpty() -> page.text

@@ -217,6 +217,7 @@ class VoiceViewModel(
                 }
             }
             Event.ClearFeedClicked -> {
+                repository.clearConsoleHistory()
                 feel(Feeling.CALM)
                 _uiState.update {
                     it.copy(transcripts = emptyList(), toolActivities = emptyList(), taskNotice = "", noticeConsoleId = null,
@@ -325,6 +326,15 @@ class VoiceViewModel(
                 }
             }
 
+            is VoiceBridgeEvent.ConsoleAccess -> _uiState.update { state ->
+                state.copy(toolActivities = state.toolActivities.map { task ->
+                    if (task.callId in event.requested && task.name == "run_codex_task" &&
+                        task.status in setOf("done", "error")) {
+                        val accessible = task.callId in event.available
+                        task.copy(cli = accessible, expired = !accessible)
+                    } else task
+                })
+            }
             is VoiceBridgeEvent.CliPage -> _uiState.update { state ->
                 val page = state.console
                 if (page?.callId == event.callId && page.mode == event.mode &&

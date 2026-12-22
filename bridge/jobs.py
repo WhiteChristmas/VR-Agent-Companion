@@ -93,6 +93,19 @@ class CodexJobs:
         except (OSError, ConnectionClosed):
             self.detach(owner)
 
+    async def restore_consoles(self, owner, keys):
+        """Reattach finished logs without replaying tool events or changing last_task."""
+        if not isinstance(keys, list) or not keys:
+            return
+        requested = list(dict.fromkeys(k for k in keys[:30] if isinstance(k, str) and len(k) == 32))
+        available = []
+        for key in requested:
+            job = self.finished.get(key)
+            if job and job.status in ("done", "error"):
+                job.reader = owner.console_session
+                available.append(key)
+        await owner.emit("console_access", requested=requested, available=available)
+
     async def resume(self, owner, keys):
         if not isinstance(keys, list):
             return

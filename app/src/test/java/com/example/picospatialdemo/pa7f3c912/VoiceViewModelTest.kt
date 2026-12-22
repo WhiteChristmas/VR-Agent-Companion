@@ -346,6 +346,38 @@ class VoiceViewModelTest {
     }
 
     @Test
+    fun finishedLogsAreSeparateFromWorkAndBoundToAddress() {
+        val tasks = TaskRecovery()
+        tasks.select("ws://first")
+        val id = "1".repeat(32)
+        tasks.observe("run_codex_task", id, "done", true)
+        tasks.select("ws://first")
+        assertEquals(listOf(id), tasks.consoles())
+        assertTrue(tasks.snapshot().isEmpty())
+        tasks.retainConsoles(setOf(id), emptySet())
+        assertTrue(tasks.consoles().isEmpty())
+        tasks.observe("run_codex_task", id, "error", true)
+        tasks.select("ws://second")
+        assertTrue(tasks.consoles().isEmpty())
+    }
+
+    @Test
+    fun reconnectRestoresAccessWithoutReplayingNoticesOrOverwritingResults() = runTest {
+        runCurrent()
+        fakeRepo.emit(VoiceBridgeEvent.ToolUpdate("run_codex_task", "done", "result", "a", true))
+        fakeRepo.emit(VoiceBridgeEvent.ToolUpdate("run_codex_task", "error", "failed", "b", true))
+        fakeRepo.emit(VoiceBridgeEvent.Status(ConnectionPhase.DISCONNECTED, "lost"))
+        fakeRepo.emit(VoiceBridgeEvent.Status(ConnectionPhase.CONNECTED, "ready"))
+        fakeRepo.emit(VoiceBridgeEvent.ConsoleAccess(setOf("a", "b"), setOf("a")))
+        runCurrent()
+        val state = viewModel.uiState.value
+        assertTrue(state.toolActivities.first().cli)
+        assertTrue(state.toolActivities.last().expired)
+        assertEquals("failed", state.toolActivities.last().summary)
+        assertEquals("", state.taskNotice)
+    }
+
+    @Test
     fun onlyPendingCodexIdsFollowTheSameComputer() {
         val tasks = TaskRecovery()
         val id = "a".repeat(32)

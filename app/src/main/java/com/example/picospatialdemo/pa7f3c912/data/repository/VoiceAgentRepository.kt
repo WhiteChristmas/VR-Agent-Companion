@@ -17,6 +17,7 @@ interface VoiceAgentRepository {
     fun setMuted(muted: Boolean)
 
     fun sendText(text: String)
+    fun clearConsoleHistory() = Unit
 
     fun requestConsole(id: String, mode: String, version: Long, cancel: Boolean): Boolean = false
 
