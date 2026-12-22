@@ -219,7 +219,8 @@ class VoiceViewModel(
             Event.ClearFeedClicked -> {
                 feel(Feeling.CALM)
                 _uiState.update {
-                    it.copy(transcripts = emptyList(), toolActivities = emptyList(), taskNotice = "", liveSubtitle = "", console = null)
+                    it.copy(transcripts = emptyList(), toolActivities = emptyList(), taskNotice = "", noticeConsoleId = null,
+                        liveSubtitle = "", console = null)
                 }
             }
         }
@@ -265,6 +266,7 @@ class VoiceViewModel(
                         statusDetail = if (retry) "正在重连电脑（$attempts/3）" else event.detail.ifBlank { it.statusDetail },
                         visionModel = if (lost) "" else it.visionModel,
                         console = if (lost) null else it.console,
+                        noticeConsoleId = if (lost) null else it.noticeConsoleId,
                         localAgent = !lost && it.localAgent,
                         audioInput = lost || it.audioInput,
                         mood = if (event.agentBusy) PetMood.THINKING else PetMood.IDLE,
@@ -367,22 +369,22 @@ class VoiceViewModel(
                     }
                     val label = if (event.name == "run_codex_task") "Codex" else "电脑任务"
                     val elapsed = Regex("""^\[\d+(?:\.\d+)?s]""").find(event.summary)?.value.orEmpty()
-                    val step = event.summary.lineSequence().drop(1).firstOrNull()
-                        ?.substringBefore(" · ")?.takeIf { it in setOf("执行中", "正在修改", "已修改", "命令结束", "整理答复") }
+                    val step = if (event.name == "run_codex_task") codexStep(event.summary) else null
                     val notice = when (event.status) {
                         "running" -> "$label ${step ?: "正在执行"} $elapsed".trim()
                         "done" -> "$label 已完成 $elapsed".trim()
                         "error" -> "$label 执行失败，请查看任务详情"
                         else -> ""
                     }
-                    state.copy(toolActivities = updated, taskNotice = notice)
+                    state.copy(toolActivities = updated, taskNotice = notice,
+                        noticeConsoleId = event.callId.takeIf { event.cli && it.isNotBlank() && event.name == "run_codex_task" })
                 }
                 noticeExpiry?.cancel()
                 if (event.status != "running") noticeExpiry = viewModelScope.launch {
                     delay(10_000)
                     _uiState.update { state ->
                         val count = state.toolActivities.count { it.status == "running" }
-                        state.copy(taskNotice = if (count > 0) "还有 $count 个任务正在执行" else "")
+                        state.copy(taskNotice = if (count > 0) "还有 $count 个任务正在执行" else "", noticeConsoleId = null)
                     }
                 }
             }

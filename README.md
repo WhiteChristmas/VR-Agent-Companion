@@ -26,7 +26,9 @@ Open **Codex CLI** or click a Codex row in Tasks. The console follows the actual
 
 This is a read-only process monitor with a stop control. It cannot attach to unrelated shells. Raw output can contain private data. Review it before sharing. The WebView holds up to 100 tasks, 20,000 lines or 32 Mi characters across sessions in memory, with an explicit notice when earlier output is removed. Restarting the app clears that history.
 
-### Headset CLI (4.1.1)
+### Headset CLI (4.2.1)
+
+Tap a Codex progress notice in chat to open that exact job. The selected session stays pinned when another job starts or finishes. Scroll back to pause following and choose **跟随最新** to resume. Floating notices use short activity labels for recognized test, build and Git commands. Inspect the CLI for the actual command and result.
 
 Use the updated local Agent bridge and open **CLI** or **任务 → 查看 CLI** on the headset. The default view renders commands, output, file changes and exit codes. Switch to JSONL or stderr to request those streams. Only the selected view of that headset session's task is requested, over the existing unencrypted LAN connection. Use only a trusted private network. Pause following to inspect older lines. Stopping a task requires confirmation and does not undo file changes.
 

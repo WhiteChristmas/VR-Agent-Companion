@@ -40,10 +40,17 @@ data class VoiceUiState(
     val isPanelOpen: Boolean = false,
     val transcripts: List<TranscriptMessage> = emptyList(),
     val taskNotice: String = "",
+    val noticeConsoleId: String? = null,
     val console: VoiceBridgeEvent.CliPage? = null,
     val toolActivities: List<ToolActivity> = emptyList(),
 ) {
     val canPreview: Boolean get() = mood == PetMood.IDLE && !agentBusy
+
+    fun consoleTask(selected: String): ToolActivity? {
+        val jobs = toolActivities.filter { it.name == "run_codex_task" }
+        return jobs.find { selected.isNotBlank() && it.callId == selected }
+            ?: jobs.lastOrNull { it.status == "running" } ?: jobs.lastOrNull()
+    }
 
     val pcConnected: Boolean
         get() = phase == ConnectionPhase.CONNECTED || phase == ConnectionPhase.VOICE_CONNECTING ||

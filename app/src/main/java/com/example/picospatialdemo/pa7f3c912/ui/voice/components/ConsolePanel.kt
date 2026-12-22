@@ -27,7 +27,7 @@ internal fun ConsolePanel(
 ) {
     val colors = PicoTheme.colorScheme
     val jobs = state.toolActivities.filter { it.name == "run_codex_task" }
-    val job = jobs.find { it.callId == selected } ?: jobs.lastOrNull { it.status == "running" } ?: jobs.lastOrNull()
+    val job = state.consoleTask(selected)
     DisposableEffect(Unit) {
         onDispose { send(Event.CloseConsole) }
     }
@@ -40,6 +40,9 @@ internal fun ConsolePanel(
         }
         return
     }
+    LaunchedEffect(job.callId, selected) {
+        if (selected != job.callId) select(job.callId)
+    }
     val index = jobs.indexOf(job)
     val running = job.status == "running"
     val connected = job.cli && state.phase == ConnectionPhase.CONNECTED
@@ -47,7 +50,11 @@ internal fun ConsolePanel(
     var follow by remember(job.id, mode) { mutableStateOf(true) }
     var confirm by remember(job.id) { mutableStateOf(false) }
     var query by remember(job.id, mode) { mutableStateOf("") }
-    val scroll = rememberLazyListState()
+    val scroll = key(job.id, mode) { rememberLazyListState() }
+    LaunchedEffect(scroll) {
+        snapshotFlow { scroll.firstVisibleItemIndex > 0 || scroll.firstVisibleItemScrollOffset > 0 }
+            .collect { if (it && scroll.isScrollInProgress) follow = false }
+    }
     val page = state.console?.takeIf { it.callId == job.callId && it.mode == mode }
     LaunchedEffect(job.id, connected, mode, follow, running) {
         if (!connected || !follow) return@LaunchedEffect

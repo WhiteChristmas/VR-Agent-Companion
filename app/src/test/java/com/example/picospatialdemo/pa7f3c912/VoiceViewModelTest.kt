@@ -59,6 +59,25 @@ class VoiceViewModelTest {
     }
 
     @Test
+    fun progressLinksToExactJobAndDoesNotExposeCommand() = runTest {
+        runCurrent()
+        val first = VoiceBridgeEvent.ToolUpdate("run_codex_task", "running", "[3s] Codex\n执行中 · git status", "a", true)
+        fakeRepo.emit(first)
+        fakeRepo.emit(first.copy(callId = "b", summary = "[4s] Codex\n执行中 · gradlew testDebugUnitTest private"))
+        runCurrent()
+        val state = viewModel.uiState.value
+        assertEquals("Codex 正在跑测试 [4s]", state.taskNotice)
+        assertEquals("b", state.noticeConsoleId)
+        val selected = state.consoleTask("")!!.callId
+        fakeRepo.emit(first.copy(callId = "b", status = "done"))
+        runCurrent()
+        assertEquals("b", viewModel.uiState.value.consoleTask(selected)?.callId)
+        assertEquals("a", viewModel.uiState.value.consoleTask("")?.callId)
+        viewModel.onEvent(Event.ClearFeedClicked)
+        assertNull(viewModel.uiState.value.noticeConsoleId)
+    }
+
+    @Test
     fun onlyPrivateDiscoveredEndpointsAreOffered() {
         fun address(host: String, port: Int) =
             com.example.picospatialdemo.pa7f3c912.ui.voice.components.discoveredAddress(java.net.InetAddress.getByName(host), port)

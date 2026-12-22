@@ -164,8 +164,11 @@ fun VoicePanelScreen(
         }, dispatch)
         if (tab == 0 && state.taskNotice.isNotBlank()) {
             Text(
-                text = "${state.taskNotice}   ·   查看任务详情 ›",
-                modifier = Modifier.fillMaxWidth().clickable { tab = 1 }.padding(8.dp),
+                text = state.taskNotice + if (state.noticeConsoleId == null) "   ·   查看任务详情 ›" else "   ·   查看 CLI ›",
+                modifier = Modifier.fillMaxWidth().clickable {
+                    consoleId = state.noticeConsoleId.orEmpty()
+                    tab = if (consoleId.isEmpty()) 1 else 4
+                }.padding(8.dp),
                 style = PicoTheme.typography.labelMedium,
                 color = colors.interaction,
             )
