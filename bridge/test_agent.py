@@ -307,6 +307,14 @@ class AgentTest(unittest.IsolatedAsyncioTestCase):
         self.speaker.synthesize.assert_awaited_once()
         self.brain.answer.assert_not_awaited()
 
+    async def test_code_and_links_stay_in_chat_but_not_in_speech(self):
+        answer = "请看[报告](https://example.org/?key=private)。\n```sh\necho private\n```"
+        self.brain.answer.return_value = answer
+        await self.agent.respond("测试的结论呢")
+        self.assertEqual(answer, self.agent.history[-1][1])
+        self.assertIn(answer, [m.get("text") for m in self.messages()])
+        self.speaker.synthesize.assert_awaited_once_with("请看报告。\n（代码见文字）", local=False)
+
     async def test_tts_only_gets_the_line(self):
         client = AsyncMock()
         speaker = Speaker(client)

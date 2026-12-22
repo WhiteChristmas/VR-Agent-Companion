@@ -41,9 +41,28 @@ class WakeGate:
         return None
 
 
+def spoken_text(reply):
+    """Prepare a bounded reading copy without changing the transcript or history."""
+    text = re.sub(r"(?s)(```|~~~).*?(?:\1|\Z)", "（代码见文字）", reply)
+    text = re.sub(r"!?\[([^\]\n]*)\]\(https?://(?:[^()\s]|\([^()\s]*\))*\)",
+                  lambda match: match[1] or "链接见文字", text, flags=re.I)
+    text = re.sub(r"https?://[^\s，。！？；、（）【】<>\x60]+", "链接见文字", text, flags=re.I)
+    text = re.sub(r"(?m)^[ \t]*(?:#{1,6}|[-*+]|>)[ \t]+", "", text)
+    text = text.replace("**", "").replace("`", "").strip()
+    if len(text) <= 500:
+        return text
+    tail = "更多内容请看文字。"
+    prefix = text[:500 - len(tail)]
+    ends = [m.end() for m in re.finditer(r'[。！？!?；;\n]+[”」’"]*|\.(?=\s)', prefix)]
+    if ends:
+        return prefix[:ends[-1]].rstrip() + tail
+    boundary = max(prefix.rfind(ch) for ch in "，、,：: ")
+    return prefix[:boundary].rstrip() + "。" + tail if boundary > 0 else "这段内容较长，请看文字。"
+
+
 def speech_parts(reply):
     """Keep short lines, signature audio and numbers intact. Limit requests per turn."""
-    text = reply[:500].strip()
+    text = spoken_text(reply)
     if len(text) < 48 or text.endswith(SIGNATURE):
         return [text] if text else []
     parts = []

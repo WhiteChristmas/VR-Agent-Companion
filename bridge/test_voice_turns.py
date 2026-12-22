@@ -4,10 +4,25 @@ from contextlib import aclosing
 from unittest.mock import AsyncMock
 
 from speech import voice_tone
-from voice_turns import WakeGate, speech_parts, synthesize_ahead
+from voice_turns import WakeGate, speech_parts, spoken_text, synthesize_ahead
 
 
 class VoiceTurnsTest(unittest.IsolatedAsyncioTestCase):
+    def test_markdown_reading_copy(self):
+        line = "## **测试通过**\n- 版本 `4.2.5`，见[变更说明](https://example.org/v(1)?key=private)。"
+        self.assertEqual("测试通过\n版本 4.2.5，见变更说明。", spoken_text(line))
+        self.assertEqual("链接见文字。下一步", spoken_text("https://example.org/?token=private。下一步"))
+        self.assertEqual("（代码见文字）", spoken_text("```sh\nprivate"))
+        self.assertEqual("（代码见文字）\n完成。", spoken_text("~~~py\nprint(1)\n~~~\n完成。"))
+        self.assertEqual("嘎嘎滴辣虾！", spoken_text("嘎嘎滴辣虾！"))
+
+    def test_long_replies_stop_at_a_sentence_boundary(self):
+        text = "检查结果为 3.14。" * 80
+        reading = "".join(speech_parts(text))
+        self.assertLessEqual(len(reading), 500)
+        self.assertTrue(reading.endswith("3.14。更多内容请看文字。"))
+        self.assertNotIn("private", spoken_text("结论。\n```" + "private" * 200))
+
     def test_wake_prefix_one_shot_timeout_and_reset(self):
         now = [5.]
         gate = WakeGate("奶蛙奶蛙", lambda: now[0])
