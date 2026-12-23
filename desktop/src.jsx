@@ -12,8 +12,46 @@ const send=(type,params={})=>window.chrome.webview.postMessage(JSON.stringify({t
   .replace(/[^\x00-\x7f]/g,c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0")))
 const pages=[["概览",LayoutGrid],["对话",MessageCircle],["任务",Layers],["记忆",Brain],["角色",Box],["设置",Settings],["Codex CLI",Terminal]]
 const status={starting:"正在启动",stopped:"服务已停止",listening:"服务运行中"}
+const voices={windows:"Windows",qwen:"Qwen3-TTS",cosy:"CosyVoice 3",gemini:"Gemini",off:"关闭"}
+function VoiceStudio({service,preview,update}){
+  const [voice,setVoice]=useState(service.voice)
+  const gpu=voice==="qwen"||voice==="cosy"
+  const ready=id=>service.localVoices?.includes(id)
+  const busy=preview?.busy
+  const fields=form=>Object.fromEntries(new FormData(form))
+  return <section>
+    <h3>语音工作室 <small>当前 · {voices[service.voice]||service.voice}</small></h3>
+    <form className="prefs" onChange={()=>{if(!busy)update(null)}} onSubmit={e=>{
+      e.preventDefault();send("tune",fields(e.currentTarget))
+    }}>
+      <label>合成引擎<select name="voice" value={voice} onChange={e=>setVoice(e.target.value)}>
+        {Object.entries(voices).map(([id,title])=>{
+          if(id==="gemini"&&!service.gemini)return null
+          const missing=(id==="qwen"||id==="cosy")&&!ready(id)
+          return <option key={id} value={id} disabled={missing}>{title}{missing?" · 未安装":""}</option>
+        })}
+      </select></label>
+      {voice==="qwen"&&<label>预设音色<select name="qwenVoice" defaultValue={service.qwenVoice}>
+        {service.qwenPresets.map(id=><option key={id}>{id}</option>)}
+      </select></label>}
+      {gpu&&<label>语速与音高<select name="speed" defaultValue={service.speed}>
+        {[0.9,1,1.1,1.2].map(x=><option key={x} value={x}>{x} ×</option>)}
+      </select></label>}
+      {voice==="gemini"&&<label>Gemini 音色<input required name="preset" maxLength={128} defaultValue={service.preset}/></label>}
+      {(gpu||voice==="windows")&&<button type="button" disabled={busy||gpu&&!ready(voice)} onClick={e=>{
+        update({busy:true});send("audition",fields(e.currentTarget.form))
+      }}><AudioLines/>{busy?"正在试听…":"电脑试听"}</button>}
+      <button className="primary" disabled={busy||gpu&&!ready(voice)}>应用</button>
+    </form>
+    <p role="status">{busy?"正在生成并在电脑上播放，首次加载模型需要一些时间。":preview?.error||
+      (preview?`${voices[preview.voice]} · 首段 ${preview.first} ms · 合成 ${preview.total} ms · 音频 ${preview.seconds} 秒${preview.peak?" · 模型峰值 "+preview.peak+" MiB":""}`:
+      voice==="cosy"?"使用本地参考音频，支持流式播放。":voice==="qwen"?"按句生成。试听不会修改头显的对话设置。":"仅本次服务生效。重启后恢复配置文件中的设置。")}</p>
+    {(!ready("qwen")||!ready("cosy"))&&<p>本地模型需单独安装。请查看 README 中的 Voice Studio。</p>}
+  </section>
+}
 const names={run_codex_task:"Codex 任务",run_dev_command:"电脑命令",local_time:"查询时间",read_workspace_file:"读取文件",list_workspace_files:"查看目录",open_on_pc:"打开应用"}
 function App(){
+  const [preview,update]=useState(null)
   const [selected,select]=useState("")
   function openCli(id){select(id);go(6)}
   function stop(id){if(confirm("停止本次 Codex 任务？已完成的修改会保留。"))send("cancel",{id})}
@@ -27,7 +65,8 @@ function App(){
       const time=new Date().toLocaleTimeString("zh-CN",{hour12:false})
       function log(msg){L(old=>[time+"   "+msg,...old].slice(0,100))}
       switch(e.type){
-        case "starting": W("");S(e);break
+        case "audition":update(e);break
+        case "starting": update(null);W("");S(e);break
         case "listening":S(e);log("已监听 "+e.address);break
         case "stopped": S(e);C({});P({});M({items:[]});log("服务已停止")
           T(old=>old.map(t=>t.status==="running"?{...t,status:"unknown"}:t));break
@@ -104,18 +143,15 @@ function App(){
     {page===5&&<><section><h3>电脑服务{button}</h3><p>{service.address||status[service.type]} · 仅在可信专用网络中使用，连接方可操作电脑。</p>
      <label><input type="checkbox" checked={auto} onChange={e=>send("autorun",{enabled:e.target.checked})}/>登录 Windows 后自动在托盘启动</label>
      <p>关闭窗口后服务继续运行。要完全退出，请右键点击系统托盘图标。</p></section>
-     {service.memory&&<section><h3>模型与声音</h3>
-       <form className="prefs" key={[service.model,service.voice,service.preset].join()} onSubmit={e=>{
+     {service.memory&&<VoiceStudio key={[service.voice,service.preset,service.speed,service.qwenVoice].join()} service={service} preview={preview} update={update}/>}
+     {service.configurable&&<section><h3>语言模型</h3>
+       <form className="prefs" key={service.model} onSubmit={e=>{
          e.preventDefault();send("tune",Object.fromEntries(new FormData(e.target)))
        }}>
-         {service.configurable&&<label>语言模型<input required maxLength={128} name="model" defaultValue={service.model}/></label>}
-         <label>语音合成<select name="voice" defaultValue={service.voice}>
-           {service.gemini&&<option value="gemini">Gemini</option>}<option value="windows">Windows</option><option value="off">关闭</option>
-         </select></label>
-         {service.gemini&&<label>Gemini 音色<input required name="preset" maxLength={128} defaultValue={service.preset}/></label>}
+         <label>模型名称<input required maxLength={128} name="model" defaultValue={service.model}/></label>
          <button className="primary">应用</button>
        </form>
-       <p>仅本次服务生效。请填写当前供应商支持的模型和音色名称。重启后恢复配置文件中的设置。</p>
+       <p>仅本次服务生效。重启后恢复配置文件中的设置。</p>
      </section>}
      <section><h3>运行日志</h3><pre>{logs.join("\n")||"暂无记录"}</pre></section></>}
    </main></>

@@ -11,6 +11,7 @@ from agent import AgentSession
 from desktop_host import Desktop, ObservedSocket
 from jobs import CodexJobs
 from memory import Memory
+from speech import Speaker
 
 
 class DesktopTest(unittest.IsolatedAsyncioTestCase):
@@ -52,6 +53,38 @@ class DesktopTest(unittest.IsolatedAsyncioTestCase):
         await socket.send(json.dumps(dict(type="transcript", text="hello")))
         self.publish.assert_called_once_with(type="transcript", text="hello", peer="127.0.0.1")
         self.assertEqual(2, ws.send.await_count)
+
+    async def test_preview_is_local_and_does_not_apply_or_fallback(self):
+        self.runtime.speaker = speaker = Speaker(AsyncMock())
+        speaker.provider = "gemini"
+        with patch("desktop_host.installed", return_value=True), \
+                patch("speech.windows_speech") as fallback, patch("desktop_host.audition") as play, \
+                patch.object(speaker.gpu, "_open", AsyncMock(side_effect=RuntimeError)):
+            self.desktop.command(dict(type="audition", voice="cosy", speed="1.1"))
+            await self.desktop.preview
+            self.assertIn("error", self.publish.call_args.kwargs)
+            self.assertEqual(speaker.provider, "gemini")
+            self.assertEqual(speaker.speed, 1.0)
+            fallback.assert_not_called()
+            play.assert_not_called()
+            speaker.client.aio.models.generate_content.assert_not_called()
+
+    async def test_windows_audition_only_publishes_metrics(self):
+        self.runtime.speaker = Speaker(None)
+        with patch("desktop_host.windows_speech", AsyncMock(return_value=b"ab")), \
+                patch("desktop_host.audition") as play:
+            self.desktop.command(dict(type="audition", voice="windows"))
+            await self.desktop.preview
+            play.assert_called_once_with(b"ab")
+            self.assertEqual(set(self.publish.call_args.kwargs),
+                             {"type", "voice", "peak", "seconds", "first", "total"})
+
+    def test_voice_settings_allow_only_installed_models_and_known_presets(self):
+        self.runtime.speaker = speaker = Speaker(None)
+        with patch("desktop_host.installed", side_effect=lambda name: name == "qwen"):
+            self.desktop.command(dict(type="tune", voice="qwen", qwenVoice="serena", speed="1.1"))
+            self.desktop.command(dict(type="tune", voice="cosy", qwenVoice="invalid", speed="nan"))
+            self.assertEqual((speaker.provider, speaker.preset, speaker.speed), ("qwen", "serena", 1.1))
 
     async def test_cancel_disconnected_codex_job(self):
         started = asyncio.Event()

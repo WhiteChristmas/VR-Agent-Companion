@@ -1,0 +1,102 @@
+import asyncio
+from contextlib import aclosing
+from types import SimpleNamespace
+import unittest
+from unittest.mock import AsyncMock, Mock, patch
+
+from local_voice import LocalVoice, MAX_BYTES
+from speech import Speaker, play_reply
+from setup_voice import verify_line
+from voice_turns import synthesize_ahead
+
+
+def frame(size):
+    return size.to_bytes(4, "little")
+
+
+class VoicePipeTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.gpu = LocalVoice()
+        self.pipe = asyncio.StreamReader()
+        self.proc = SimpleNamespace(stdin=Mock(drain=AsyncMock()), stdout=self.pipe,
+                                    returncode=None, kill=Mock(side_effect=self.pipe.feed_eof), wait=AsyncMock())
+        self.gpu.engine, self.gpu.process = "cosy", self.proc
+        self.enterContext(patch("local_voice.installed", return_value=True))
+        self.addAsyncCleanup(self.gpu.close)
+
+    async def test_multiple_chunks_and_memory_measurement(self):
+        self.pipe.feed_data(frame(2)+b"ab"+frame(4)+b"cdef"+frame(0)+frame(123))
+        chunks = [x async for x in self.gpu.chunks("cosy", "你好")]
+        self.assertEqual(chunks, [b"ab", b"cdef"])
+        self.assertEqual(self.gpu.peak_mib, 123)
+        self.assertIsNotNone(self.gpu.idle)
+        self.proc.kill.assert_not_called()
+
+    def test_install_check_rejects_unrelated_speech(self):
+        recognizer = Mock()
+        recognizer.recognize.return_value = "Some unrelated sentence."
+        with self.assertRaises(ValueError):
+            verify_line(bytes(48000), recognizer)
+        recognizer.recognize.return_value = "你好呀我是奶蛙今天想一起做点什么"
+        verify_line(bytes(48000), recognizer)
+        self.assertEqual(recognizer.recognize.call_args.args[0].shape, (16000,))
+
+    async def test_close_after_first_chunk_discards_worker(self):
+        self.pipe.feed_data(frame(2)+b"ab"+frame(2)+b"cd")
+        async with aclosing(self.gpu.chunks("cosy", "你好")) as stream:
+            self.assertEqual(await anext(stream), b"ab")
+        self.proc.kill.assert_called_once()
+        self.assertIsNone(self.gpu.process)
+
+    async def test_interrupt_while_waiting_terminates_process(self):
+        async def consume():
+            return [x async for x in self.gpu.chunks("cosy", "你好")]
+        task = asyncio.create_task(consume())
+        await asyncio.sleep(0)
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        self.proc.kill.assert_called_once()
+        self.assertFalse(self.gpu.lock.locked())
+
+    async def test_oversized_chunk(self):
+        self.pipe.feed_data(frame(MAX_BYTES+2))
+        with self.assertRaises(ValueError):
+            await anext(self.gpu.chunks("cosy", "你好"))
+        self.proc.kill.assert_called_once()
+
+    async def test_no_replay_after_partial_failure(self):
+        speaker = Speaker(AsyncMock())
+        speaker.gpu, speaker.provider = self.gpu, "cosy"
+        self.pipe.feed_data(frame(2)+b"ab"+frame(3))
+        with patch("speech.windows_speech") as fallback:
+            async with aclosing(speaker.neural("不要重读")) as stream:
+                self.assertEqual(await anext(stream), b"ab")
+                with self.assertRaises(ValueError):
+                    await anext(stream)
+            fallback.assert_not_called()
+
+    async def test_strict_preview_and_local_recovery(self):
+        speaker = Speaker(AsyncMock())
+        speaker.provider = "qwen"
+        with patch("local_voice.installed", return_value=False), \
+                patch("speech.windows_speech", AsyncMock(return_value=b"ab")) as fallback:
+            with self.assertRaises(RuntimeError):
+                await anext(speaker.neural("试听", strict=True))
+            fallback.assert_not_called()
+            self.assertEqual(await speaker.synthesize("私人记忆", local=True), b"ab")
+            fallback.assert_awaited_once_with("私人记忆")
+            speaker.client.aio.models.generate_content.assert_not_called()
+
+    async def test_stream_has_one_attack_and_one_tail(self):
+        speaker = Speaker(None)
+        speaker.gpu, speaker.provider = self.gpu, "cosy"
+        pcm = b"\x01\x10"*960
+        self.pipe.feed_data((frame(len(pcm))+pcm)*2+frame(0)+frame(65))
+        send = AsyncMock()
+        async for part in synthesize_ahead(speaker, "你好呀", True):
+            await play_reply(part, send)
+        out = b"".join(c.args[0] for c in send.await_args_list)
+        self.assertEqual(out[:2], b"\0\0")
+        self.assertEqual(out[960:3840], (pcm+pcm)[960:])
+        self.assertTrue(out.endswith(bytes(2400)))

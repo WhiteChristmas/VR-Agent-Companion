@@ -6,6 +6,7 @@ import os
 import shutil
 import wave
 from pathlib import Path
+from contextlib import aclosing
 from threading import Lock
 
 import numpy as np
@@ -14,6 +15,7 @@ from parselmouth.praat import call
 import sherpa_onnx as sherpa
 from google.genai import types
 from commands import SIGNATURE
+from local_voice import ENGINES, PRESETS, LocalVoice
 
 ROOT = Path(__file__).resolve().parent
 MODELS = ROOT / "models"
@@ -141,9 +143,36 @@ class Speaker:
     def __init__(self, client):
         self.client = client
         self.provider = os.getenv("NAIWA_TTS", "gemini").lower()
+        self.gpu = LocalVoice()
+        self.preset = os.getenv("NAIWA_QWEN_VOICE", "vivian").lower()
+        if self.preset not in PRESETS:
+            self.preset = "vivian"
+        self.speed = 1.0
+        self.on_fallback = None
 
         if self.provider == "gemini" and client is None:
             self.provider = "windows"
+
+    async def neural(self, text, *, strict=False):
+        engine, speed = self.provider, self.speed
+        started = False
+        try:
+            async with aclosing(self.gpu.chunks(engine, text, self.preset)) as stream:
+                async for chunk in stream:
+                    started = True
+                    if speed != 1.0:
+                        samples = np.frombuffer(chunk, dtype="<i2")
+                        chunk = np.interp(np.arange(0, len(samples), speed),
+                                          np.arange(len(samples)), samples).astype("<i2").tobytes()
+                    yield chunk
+        except Exception as exc:
+            if strict or started:
+                raise
+            if self.on_fallback:
+                self.on_fallback(engine)
+            print(f"Local TTS fallback to Windows ({type(exc).__name__})", flush=True)
+            pcm = await windows_speech(text)
+            yield await asyncio.to_thread(character_voice, pcm, windows=True, tone=voice_tone(text))
 
     async def synthesize(self, text: str, *, local: bool = False) -> bytes:
         if self.provider == "off":
@@ -157,6 +186,8 @@ class Speaker:
                     return phrase
                 prefix = await self.synthesize(intro, local=local)
                 return prepare_pcm_for_playback(prefix) + phrase
+        if self.provider in ENGINES:
+            return b"".join([chunk async for chunk in self.neural(text)])
         emphatic = SIGNATURE in text
         spoken = text
         tone = voice_tone(text)
@@ -243,6 +274,8 @@ def prepare_pcm_for_playback(
 
 async def play_reply(audio, send):
     """Queue 100 ms ahead while keeping the turn interruptible through its tail."""
+    if isinstance(audio, StreamingReply):
+        return await audio.play(send)
     pcm = prepare_pcm_for_playback(audio)
     loop = asyncio.get_running_loop()
     start = loop.time()
@@ -250,6 +283,38 @@ async def play_reply(audio, send):
         await asyncio.sleep(max(0, start + pos / 48000 - 0.1 - loop.time()))
         await send(pcm[pos:pos + 4800])
     await asyncio.sleep(max(0, start + len(pcm) / 48000 - loop.time()))
+
+
+class StreamingReply:
+    """Keep one playback clock and one pair of fades across inference chunks."""
+    def __init__(self, first, stream):
+        self.first = first
+        self.stream = stream
+
+    async def play(self, send):
+        loop = asyncio.get_running_loop()
+        end = loop.time()
+        envelope = LivePcm()
+
+        async def queue(pcm):
+            nonlocal end
+            end = max(end, loop.time())
+            for pos in range(0, len(pcm), 4800):
+                frame = pcm[pos:pos + 4800]
+                await asyncio.sleep(max(0, end - 0.1 - loop.time()))
+                await send(frame)
+                end += len(frame) / 48000
+
+        await queue(envelope.feed(self.first))
+        try:
+            async for chunk in self.stream:
+                await queue(envelope.feed(chunk))
+        except Exception:
+            await queue(envelope.finish())
+            raise
+        else:
+            await queue(envelope.finish())
+            await asyncio.sleep(max(0, end - loop.time()))
 
 
 class LivePcm:

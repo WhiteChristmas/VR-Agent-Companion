@@ -11,6 +11,7 @@
   <a href="#setup--run">🚀 安装</a> ·
   <a href="#architecture">🧩 架构</a> ·
   <a href="#windows-control-center">🖥️ 电脑端</a> ·
+  <a href="#voice-studio">🎙️ 语音工作室</a> ·
   <a href="#watching-codex">⌨️ Codex CLI</a> ·
   <a href="#character-gallery">🎨 角色图鉴</a>
 </p>
@@ -64,6 +65,36 @@ Use this app or the console launcher, one at a time. The app starts its own brid
 The desktop shows recent transcripts and tasks in RAM, including Codex jobs that outlive a headset connection. Stopping Codex does not undo earlier changes. Project memories use the same SQLite store as the headset. The model and voice fields apply to the current service session only. The always-on-top mini window and action previews run on this PC.
 
 <br clear="all">
+
+### Voice Studio
+
+Open **设置 → 语音工作室** in the Windows app in Agent or Local mode. **电脑试听** generates one fixed Chinese line and plays it on the PC. It never reads your chats or switches the headset voice. **应用** changes future replies for the current service session. Gemini still uses its own voice setting and has no paid preview button.
+
+| Engine | How it speaks |
+|---|---|
+| Windows | Uses the installed system voice with the existing character effect. |
+| Qwen3-TTS | Uses the 0.6B CustomVoice model with selectable presets. The bridge prepares the next sentence during playback. |
+| CosyVoice 3 | Uses a local reference recording. Audio streams to the headset as the worker generates it. |
+
+The two GPU engines are optional. On Windows x64 with a CUDA 12.8 compatible NVIDIA driver, Git and uv installed, run from the repository root. Install either engine by omitting the other name. Allow space for the weights, the isolated Python 3.11 environment and the package cache.
+
+```powershell
+uv run --project bridge python bridge/setup_models.py
+uv run --project bridge python bridge/setup_voice.py qwen cosy
+```
+
+Use `--source modelscope` for the alternate model mirror. Both sources use the same pinned SHA-256 checks. The installer checks two silent synthesis runs per engine against the expected Chinese transcript using local SenseVoice and saves the second WAV under `bridge/models/voices/`. Restart the service after installation. To repeat the checks without downloads, add `--check-only`. The first run includes model loading. The displayed peak measures PyTorch allocations, excluding driver and other applications. Preview playback starts after the complete line is generated.
+
+CosyVoice uses the bundled synthetic catchphrase as a short demo reference. To change it, place an authorized 16 kHz or higher WAV and its exact UTF-8 transcript in `bridge/models/voices/reference.wav` and `reference.txt`, then restart. These files stay outside Git. The offline catchphrase button keeps its original recording. The speed control also changes pitch.
+
+For a persistent selection set `NAIWA_TTS=qwen` or `NAIWA_TTS=cosy` in `bridge/.env`. The default remains unchanged. The bridge loads one GPU worker at a time, releases it after three idle minutes and discards it on interruption. If synthesis fails before any local audio arrives, the bridge tries Windows speech. It never sends that text to a cloud TTS fallback. Preview failures are reported directly.
+
+**5.0.0 local check** on one RTX 5070 Laptop GPU, using the same Chinese sample twice per engine. These measurements exclude the language model, network and headset playback. The first column includes worker startup. All four clips matched the expected text after local recognition and punctuation removal. Headset listening quality and resemblance to Naiwa still need a listening test.
+
+| Engine | First audio, cold | First audio, warm | Warm total | Audio length, warm | Warm peak |
+|---|---:|---:|---:|---:|---:|
+| CosyVoice 3 | 35.97 s | 2.22 s | 4.39 s | 4.52 s | 4,955 MiB |
+| Qwen3-TTS | 36.22 s | 11.56 s | 11.56 s | 5.04 s | 2,213 MiB |
 
 ### Watching Codex
 

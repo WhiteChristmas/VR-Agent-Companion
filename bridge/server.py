@@ -368,8 +368,12 @@ async def serve(host: str, port: int, workspace: Path, desktop=None) -> None:
         if desktop:
             desktop.listening(runtime if mode != "live" else None)
         log_event(f"PICO VR Voice Bridge listening on ws://{host}:{port} (workspace={workspace})")
-        async with discovery(host, port):
-            await asyncio.Future()
+        try:
+            async with discovery(host, port):
+                await asyncio.Future()
+        finally:
+            if mode != "live":
+                await runtime.speaker.gpu.close()
 
 
 def main() -> None:

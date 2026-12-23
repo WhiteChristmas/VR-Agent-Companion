@@ -1,0 +1,20 @@
+# Isolated local inference environment (Python 3.11, PyTorch 2.8 CUDA 12.8).
+qwen-tts==0.1.1
+numpy==1.26.4
+setuptools<81
+modelscope==1.20.0
+hyperpyyaml==1.2.3
+ruamel.yaml<0.19
+diffusers==0.35.2
+inflect
+lightning==2.5.5
+hydra-core
+pyarrow==18.1.0
+pyworld
+openai-whisper
+x-transformers==2.11.24
+conformer==0.3.2
+matplotlib
+rich
+gdown==5.1.0
+wget==3.2

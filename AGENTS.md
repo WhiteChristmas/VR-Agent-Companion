@@ -3,7 +3,7 @@
 ## Overview
 `VR Agent Companion` (VR 智能体伴侣) is a native PICO Spatial SDK (Android / Kotlin) client paired with a local Windows voice agent (`bridge/`) and a Windows tray control center (`desktop/`). **Naiwa (奶蛙)** is the default character. Keep product identity separate from character names, models and voice settings.
 
-- **Current Version:** `4.3.1` (`versionCode = 19`, declared in [app/build.gradle.kts](app/build.gradle.kts))
+- **Current Version:** `5.0.0` (`versionCode = 20`, declared in [app/build.gradle.kts](app/build.gradle.kts))
 - **Application ID / Package:** `com.example.picospatialdemo.pa7f3c912` *(temporary demo identity; change only intentionally, as changing `applicationId` alters app identity and local data continuity)*
 - **PICO Spatial SDK BOM:** `com.pico.spatial:bom:6.3.4` (`compileSdk = 35`, `minSdk = 35`, `targetSdk = 35`, ABI `arm64-v8a`)
 - **Container Shape:** `volumetric` transparent mascot (`DefaultWindowContainer`, `540x680x400` dp, `materialbackground=0`) + separate `planar` console (`NaiwaPanelWindow`, `760x620` dp)
@@ -27,6 +27,7 @@
 ### PC Bridge (`bridge/`)
 - [bridge/server.py](bridge/server.py) — WebSocket server entrypoint supporting `NAIWA_MODE=agent` (default), `local`, and `live` (`gemini-4-live` with `NON_BLOCKING` tools).
 - [bridge/runtime.py](bridge/runtime.py) & [bridge/agent.py](bridge/agent.py) — shared model runtime and per-headset `AgentSession` orchestration.
+- [bridge/setup_voice.py](bridge/setup_voice.py), [bridge/local_voice.py](bridge/local_voice.py) and [bridge/voice_worker.py](bridge/voice_worker.py) — optional GPU speech setup, verification and worker for CosyVoice 3 and Qwen3-TTS. Keep weights and reference audio local in `bridge/models/voices/`.
 - [bridge/brain.py](bridge/brain.py), [bridge/commands.py](bridge/commands.py), [bridge/voice_turns.py](bridge/voice_turns.py) & [bridge/speech.py](bridge/speech.py) — LLM routing (Gemini / Chat Completions), local gesture/memory/reminder commands, optional wake-word gating, sentence-prefetched TTS, and local SenseVoice + Silero VAD speech recognition (`bridge/setup_models.py`).
 - [bridge/memory.py](bridge/memory.py) — workspace-scoped SQLite memory and next-connection reminders (`bridge/data/naiwa.sqlite3`).
 - [bridge/workspace_tools.py](bridge/workspace_tools.py), [bridge/jobs.py](bridge/jobs.py) & [bridge/vr_console.py](bridge/vr_console.py) — PC workspace/command/Codex CLI (`codex exec --json --sandbox workspace-write`) execution, reconnectable job tracking, per-view console buffering, and cancellation.

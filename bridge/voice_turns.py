@@ -1,9 +1,12 @@
 """Per-session wake words and bounded speech synthesis. No microphone access here."""
 import asyncio
+import copy
 import re
 import time
+from contextlib import aclosing
 
 from commands import SIGNATURE
+from speech import Speaker, StreamingReply
 
 
 class WakeGate:
@@ -82,6 +85,16 @@ def speech_parts(reply):
 async def synthesize_ahead(speaker, reply, local):
     """Overlap at most one request with playback, including on slow providers."""
     parts = iter(speech_parts(reply))
+    if isinstance(speaker, Speaker):
+        speaker = copy.copy(speaker)  # A settings change applies to the next reply.
+    if getattr(speaker, "provider", None) == "cosy":
+        for part in parts:
+            if part.endswith(SIGNATURE):
+                yield await speaker.synthesize(part, local=local)
+                continue
+            async with aclosing(speaker.neural(part)) as stream:
+                yield StreamingReply(await anext(stream), stream)
+        return
     pending = None
     try:
         first = next(parts, None)

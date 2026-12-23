@@ -1,16 +1,31 @@
 """Private line-delimited IPC for the Windows tray app. No management socket."""
 import asyncio
 import contextlib
+import copy
+import io
 import json
 import os
 import shutil
 import sys
 import threading
+import time
+import wave
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 from server import BRIDGE_DIR, DEFAULT_WORKSPACE, serve
+from local_voice import ENGINES, PRESETS, PREVIEW, installed
+from speech import prepare_pcm_for_playback, windows_speech, character_voice, voice_tone
+
+
+def audition(pcm):
+    import winsound
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as file:
+        file.setparams((1, 2, 24000, 0, "NONE", ""))
+        file.writeframes(prepare_pcm_for_playback(pcm))
+    winsound.PlaySound(buf.getvalue(), winsound.SND_MEMORY | winsound.SND_NODEFAULT)
 
 
 def publish(**event):
@@ -50,6 +65,7 @@ class Desktop:
     def __init__(self, host):
         self.host = host
         self.runtime = None
+        self.preview = None
 
     def observe(self, ws):
         return ObservedSocket(ws)
@@ -61,6 +77,8 @@ class Desktop:
         self.runtime = runtime
         if runtime:
             runtime.jobs.cli = cli_line
+            runtime.speaker.on_fallback = lambda engine: publish(
+                type="warning", message=f"{engine} 合成失败，本句改用 Windows 语音。")
             runtime.jobs.observer = lambda job: publish(
                 type="tool", name="run_codex_task", id=job.key, summary=job.summary, status=job.status)
         publish(type="listening", address=self.host + ":8765",
@@ -70,7 +88,37 @@ class Desktop:
                 codex=bool(shutil.which("codex")), memory=bool(runtime),
                 configurable=bool(runtime and runtime.brain),
                 gemini=bool(runtime and runtime.speaker.client),
+                localVoices=[name for name in ENGINES if installed(name)],
+                qwenPresets=PRESETS,
+                qwenVoice=getattr(runtime.speaker, "preset", "vivian") if runtime else None,
+                speed=getattr(runtime.speaker, "speed", 1.0) if runtime else 1.0,
                 preset=os.getenv("NAIWA_VOICE", "").strip() or "Puck")
+
+    async def preview_voice(self, speaker):
+        line = PREVIEW
+        try:
+            start = time.monotonic()
+            peak = None
+            if speaker.provider == "windows":
+                raw = await windows_speech(line)
+                pcm = await asyncio.to_thread(character_voice, raw, windows=True, tone=voice_tone(line))
+                first = time.monotonic()
+            else:
+                chunks = []
+                async for chunk in speaker.neural(line, strict=True):
+                    if not chunks:
+                        first = time.monotonic()
+                    chunks.append(chunk)
+                peak = speaker.gpu.peak_mib
+                pcm = b"".join(chunks)
+            if not pcm:
+                raise ValueError("empty preview")
+            elapsed = time.monotonic() - start
+            await asyncio.to_thread(audition, pcm)
+            publish(type="audition", voice=speaker.provider, first=round((first-start)*1000),
+                    total=round(elapsed*1000), peak=peak, seconds=round(len(pcm)/48000, 2))
+        except Exception:
+            publish(type="audition", error="试听失败。请检查本地模型、可用显存和电脑播放设备。")
 
     def command(self, data):
         if not self.runtime:
@@ -80,11 +128,25 @@ class Desktop:
             job = self.runtime.jobs.active.get(data.get("id"))
             if job:
                 job.cancel()
-        elif kind == "tune":
+        elif kind in ("tune", "audition"):
             speaker = self.runtime.speaker
             provider = data.get("voice")
-            if provider in ("off", "windows") or (provider == "gemini" and speaker.client):
+            if kind == "audition":
+                if self.preview and not self.preview.done():
+                    return
+                if provider != "windows" and not installed(provider):
+                    publish(type="audition", error="请先安装本地引擎或选择 Windows。")
+                    return
+                speaker = copy.copy(speaker)
+            if installed(provider) or provider in ("off", "windows") or (provider == "gemini" and speaker.client):
                 speaker.provider = provider
+            if data.get("qwenVoice") in PRESETS:
+                speaker.preset = data["qwenVoice"]
+            if data.get("speed") in ("0.9", "1", "1.1", "1.2"):
+                speaker.speed = float(data["speed"])
+            if kind == "audition":
+                self.preview = asyncio.create_task(self.preview_voice(speaker))
+                return
             for key, value in (("preset", data.get("preset")), ("model", data.get("model"))):
                 if isinstance(value, str) and 0 < len(value.strip()) <= 128 and value.isprintable():
                     if key == "preset":
@@ -138,6 +200,9 @@ async def main():
     except (Exception, SystemExit) as exc:
         publish(type="warning", message="启动失败，请检查端口和模型配置。 " + type(exc).__name__)
     finally:
+        if desktop.preview:
+            desktop.preview.cancel()
+            await asyncio.gather(desktop.preview, return_exceptions=True)
         service.cancel()
         reader.cancel()
         with contextlib.suppress(asyncio.CancelledError, Exception):
