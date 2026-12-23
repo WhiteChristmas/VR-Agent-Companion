@@ -1,6 +1,6 @@
 {
   "name": "vr-agent-companion",
-  "version": "5.0.1",
+  "version": "5.0.2",
   "scripts": {
     "build": "esbuild src.jsx --bundle --minify --outfile=build/ui/app.js"
   },

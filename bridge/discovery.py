@@ -1,5 +1,6 @@
 """Advertise a running bridge only on the private IPv4 interface it listens on."""
 import asyncio
+from asyncio import sleep
 from contextlib import asynccontextmanager
 from ipaddress import IPv4Address
 import os
@@ -34,10 +35,21 @@ async def advertise(host, port):
 @asynccontextmanager
 async def discovery(host, port):
     async def run():
-        try:
-            await advertise(host, port)
-        except Exception as exc:
-            print(f"LAN discovery unavailable ({type(exc).__name__}). Manual connections still work.", flush=True)
+        delay = 2
+        while True:
+            try:
+                await advertise(host, port)
+                return
+            except (ImportError, ValueError, TypeError) as exc:
+                print(f"LAN discovery unavailable ({type(exc).__name__}). Manual connections still work.", flush=True)
+                return
+            except Exception as exc:
+                # Zeroconf can raise RuntimeError while the selected adapter is unavailable.
+                # Never switch interfaces or restart the WebSocket server to recover.
+                if delay == 2:
+                    print(f"LAN discovery retrying ({type(exc).__name__}). Manual connections still work.", flush=True)
+                await sleep(delay)
+                delay = min(delay * 2, 60)
 
     enabled = eligible(host) and os.getenv("VR_DISCOVERY", "1") != "0"
     task = asyncio.create_task(run()) if enabled else None

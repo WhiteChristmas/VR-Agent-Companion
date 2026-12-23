@@ -128,6 +128,8 @@ To test without calling a model, run `uv run --project bridge python bridge/cons
 
 Run `uv sync` in `bridge` after upgrading and restart the Windows client. When the bridge binds to a specific private IPv4 address it advertises `_vrcompanion._tcp` over mDNS. Disable this with `VR_DISCOVERY=0` in `bridge/.env`. Wildcard and loopback binds do not advertise.
 
+**5.0.2** retries failed discovery registration on the same address and port after 2, 4, 8, 16 and 32 seconds, then every minute. Manual connections remain available during retries. If your PC changes IP address, restart the bridge to bind the new address. Tests simulated adapter recovery and shutdown during backoff. Physical Wi-Fi discovery was not tested.
+
 While disconnected, open **连接设置** on the headset. Select the address matching the Windows dashboard, save it, then connect. The app only browses while the address editor is open. Discovery does not authenticate the computer. Use a trusted LAN and enter the address manually if multicast is filtered.
 
 ### 1. PC Bridge (`bridge/`)
