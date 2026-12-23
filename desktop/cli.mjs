@@ -6,7 +6,12 @@ export function record(tasks,event,time) {
   const current=tasks.find(t=>t.id===event.id)
   if(event.type==="tool"){
     const next={...current,...event,time,started:current?.started||time}
-    return [next,...tasks.filter(t=>t.id!==event.id)].slice(0,100)
+    const rows=[next,...tasks.filter(t=>t.id!==event.id)]
+    if(rows.length>100){
+      const inactive=rows.findLastIndex(t=>t.status!=="running")
+      rows.splice(inactive,1) // -1 removes the oldest row if all are running.
+    }
+    return rows
   }
   if(!current)return tasks
   const entry={time,stream:event.stream,line:event.line}
@@ -39,7 +44,9 @@ export function record(tasks,event,time) {
   const list=tasks.map(t=>t.id===next.id?next:t)
   // Evict oldest inactive buffers first. Keep the task row and make loss explicit.
   let remaining=MAX_CHARS,lines=MAX_LINES
-  for(const t of [next,...list.filter(t=>t!==next)]){
+  const priority=[next,...list.filter(t=>t!==next)]
+  priority.sort((a,b)=>Number(b.status==="running")-Number(a.status==="running"))
+  for(const t of priority){
     if(!t.entries?.length)continue
     let pos=t.entries.length
     while(pos && lines && t.entries[pos-1].line.length<=remaining){

@@ -266,6 +266,26 @@ class VoiceViewModelTest {
     }
 
     @Test
+    fun historyLimitKeepsRunningCodexTaskAndItsConsole() = runTest {
+        runCurrent()
+        val active = VoiceBridgeEvent.ToolUpdate("run_codex_task", "running", "处理中", "active", true)
+        fakeRepo.emit(active)
+        repeat(35) {
+            fakeRepo.emit(VoiceBridgeEvent.ToolUpdate("local_time", "done", "时间", "time-$it"))
+            runCurrent()
+        }
+        val state = viewModel.uiState.value
+        assertEquals(30, state.toolActivities.size)
+        assertEquals("active", state.consoleTask("")?.callId)
+        assertTrue(state.consoleTask("")?.cli == true)
+        val id = state.consoleTask("")?.id
+        fakeRepo.emit(active.copy(status = "done", summary = "完成"))
+        runCurrent()
+        assertEquals(id, viewModel.uiState.value.consoleTask("")?.id)
+        assertEquals("done", viewModel.uiState.value.consoleTask("")?.status)
+    }
+
+    @Test
     fun interruptedTasksDoNotStayMarkedRunning() = runTest {
         fakeRepo.emit(VoiceBridgeEvent.ToolUpdate("run_codex_task", "running", "starting", "a"))
         fakeRepo.emit(VoiceBridgeEvent.ToolUpdate("read_workspace_file", "done", "complete", "b"))

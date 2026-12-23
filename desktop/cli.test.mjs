@@ -35,6 +35,29 @@ const now="10:00:00"
 const task=(id,status="running")=>({type:"tool",name:"run_codex_task",id,status})
 const cli=(id,line,stream="stdout")=>({type:"cli",id,stream,line})
 
+test("history pressure preserves live Codex output and its eventual result",()=>{
+  let tasks=record([],task("active"),now)
+  tasks=record(tasks,cli("active","first"),now)
+  for(let i=0;i<110;i++)tasks=record(tasks,task(String(i),"done"),now)
+  assert.equal(tasks.length,100)
+  assert.equal(tasks.at(-1).id,"active")
+  tasks=record(tasks,cli("active","last"),now)
+  tasks=record(tasks,task("active","done"),now)
+  assert.deepEqual(tasks[0].entries.map(e=>e.line),["first","last"])
+  assert.equal(tasks[0].status,"done")
+})
+
+test("running sessions keep their output before completed logs when the line limit is hit",()=>{
+  const line=cli("history","log")
+  const old={...task("active"),entries:[cli("active","keep")]}
+  const history={...task("history","done"),entries:Array(19999).fill(line)}
+  const tasks=record([task("new"),history,old],cli("new","new"),now)
+  assert.equal(tasks[2].entries.length,1)
+  assert.equal(tasks[1].entries.length,19998)
+  assert.equal(tasks[1].trimmed,true)
+  assert.equal(history.entries.length,19999)
+})
+
 test("stopping retains prior output and has its own label",()=>{
   let tasks=[]
   for(const e of [task("a"),cli("a","before stop"),task("a","cancelled")])tasks=record(tasks,e,now)

@@ -389,7 +389,13 @@ class VoiceViewModel(
                             callId = event.callId,
                             cli = event.cli,
                         )
-                        (state.toolActivities + entry).takeLast(30)
+                        state.toolActivities.toMutableList().apply {
+                            add(entry)
+                            if (size > 30) {
+                                val inactive = indexOfFirst { it.status != "running" }
+                                removeAt(inactive.coerceAtLeast(0))
+                            }
+                        }
                     }
                     val label = if (event.name == "run_codex_task") "Codex" else "电脑任务"
                     val elapsed = Regex("""^\[\d+(?:\.\d+)?s]""").find(event.summary)?.value.orEmpty()
