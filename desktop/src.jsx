@@ -5,6 +5,7 @@ import {LayoutGrid,MessageCircle,Layers,Brain,Settings,Glasses,Box,ArrowUpRight,
 import {Avatar} from "./Avatar"
 import {Console} from "./Console"
 import {record,labels} from "./cli.mjs"
+import {connectionKey,updateClients,offlineTasks} from "./connections.mjs"
 import "./styles.css"
 
 // Keep the Windows process pipe independent of the user's console code page.
@@ -56,7 +57,7 @@ function App(){
   function openCli(id){select(id);go(6)}
   function stop(id){if(confirm("停止本次 Codex 任务？已完成的修改会保留。"))send("cancel",{id})}
   const [page,go]=useState(0),[service,S]=useState({type:"starting"}),[clients,C]=useState({}),[tasks,T]=useState([]),[chat,H]=useState([]),[pet,P]=useState({}),[play,animate]=useState(),[memory,M]=useState({items:[]}),[note,N]=useState(""),[auto,A]=useState(false),[mini,B]=useState(false),[warning,W]=useState(""),[copied,copy]=useState(false),[logs,L]=useState([])
-  const peers=Object.keys(clients),connected=peers.length>0,online=service.type==="listening"
+  const peers=[...new Set(Object.values(clients))],connected=peers.length>0,online=service.type==="listening"
   const running=tasks.filter(t=>t.status==="running").length
   const jobs=tasks.filter(t=>t.name==="run_codex_task")
   const live=jobs.find(t=>t.status==="running")
@@ -70,9 +71,12 @@ function App(){
         case "listening":S(e);log("已监听 "+e.address);break
         case "stopped": S(e);C({});P({});M({items:[]});log("服务已停止")
           T(old=>old.map(t=>t.status==="running"?{...t,status:"unknown"}:t));break
-        case "status":if(e.state==="connected"){C(old=>({...old,[e.peer]:true}));log("头显已连接 "+e.peer)}break
-        case "offline":C(old=>{const next={...old};delete next[e.peer];return next});P({});log("连接已断开 "+e.peer)
-          T(old=>old.map(t=>t.peer===e.peer&&t.status==="running"?{...t,status:"unknown"}:t));break
+        case "status":if(e.state==="connected"){C(old=>updateClients(old,e));log("头显已连接 "+e.peer)}break
+        case "offline":
+          C(old=>updateClients(old,e))
+          P(old=>connectionKey(old)===connectionKey(e)?{}:old)
+          log("连接已结束 "+e.peer)
+          T(old=>offlineTasks(old,e));break
         case "transcript": H(old=>[{...e,time},...old].slice(0,100));break
         case "pet":P(e);break
         case "cli":

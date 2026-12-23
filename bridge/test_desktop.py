@@ -51,8 +51,24 @@ class DesktopTest(unittest.IsolatedAsyncioTestCase):
         await socket.send(b"audio")
         self.publish.assert_not_called()
         await socket.send(json.dumps(dict(type="transcript", text="hello")))
-        self.publish.assert_called_once_with(type="transcript", text="hello", peer="127.0.0.1")
+        self.publish.assert_called_once_with(type="transcript", text="hello", peer="127.0.0.1",
+                                             connectionId=socket.connection_id)
         self.assertEqual(2, ws.send.await_count)
+
+    async def test_same_ip_reconnect_identifies_the_socket_that_closed(self):
+        ws = AsyncMock()
+        ws.remote_address = ("127.0.0.1", 9999)
+        old, new = self.desktop.observe(ws), self.desktop.observe(ws)
+        self.publish.reset_mock()
+        payload = json.dumps(dict(type="status", state="connected"))
+        await old.send(payload)
+        await new.send(payload)
+        self.desktop.disconnected(old)
+        ids = [entry.kwargs["connectionId"] for entry in self.publish.call_args_list]
+        self.assertNotEqual(ids[0], ids[1])
+        self.assertEqual(ids[0], ids[2])
+        self.assertEqual("offline", self.publish.call_args.kwargs["type"])
+        ws.send.assert_awaited_with(payload)
 
     async def test_preview_is_local_and_does_not_apply_or_fallback(self):
         self.runtime.speaker = speaker = Speaker(AsyncMock())

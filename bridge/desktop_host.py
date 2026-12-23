@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 import wave
+from uuid import uuid4
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -43,6 +44,7 @@ class ObservedSocket:
     def __init__(self, socket):
         self.socket = socket
         self.peer = str(socket.remote_address[0])
+        self.connection_id = uuid4().hex
 
     def __aiter__(self):
         return self.socket.__aiter__()
@@ -57,7 +59,7 @@ class ObservedSocket:
             tracked = (event.get("type") == "tool" and event.get("name") == "run_codex_task"
                        and os.getenv("NAIWA_MODE", "agent").lower() != "live")
             if not tracked and event.get("type") in ("transcript", "pet", "tool", "status"):
-                publish(**event, peer=self.peer)
+                publish(**event, peer=self.peer, connectionId=self.connection_id)
         await self.socket.send(payload)
 
 
@@ -71,7 +73,7 @@ class Desktop:
         return ObservedSocket(ws)
 
     def disconnected(self, ws):
-        publish(type="offline", peer=ws.peer)
+        publish(type="offline", peer=ws.peer, connectionId=ws.connection_id)
 
     def listening(self, runtime):
         self.runtime = runtime

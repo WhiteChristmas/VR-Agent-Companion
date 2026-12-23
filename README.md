@@ -54,6 +54,8 @@ Existing installs keep the same Android application ID, bridge settings, SQLite 
 
 ## Windows control center
 
+**5.0.5** tracks headset connections separately when their IP addresses match. A delayed disconnect from the old socket preserves the new connection, its avatar state and its running tasks. Tests simulated overlapping connections and repeated status events. Physical Wi-Fi reconnection was not tested.
+
 <img align="right" src="docs/images/mini.png" width="168" alt="迷你窗口中的奶蛙和头显连接状态">
 
 Choose **迷你窗口** to keep Naiwa above other windows. During a Codex task, click the progress caption to open the CLI. Select **控制台** to return to the full window.

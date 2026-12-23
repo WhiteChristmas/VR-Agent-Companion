@@ -2,6 +2,28 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {record,display,labels} from "./cli.mjs"
+import {updateClients,offlineTasks} from "./connections.mjs"
+
+test("late disconnect preserves the new socket and its tasks at the same IP",()=>{
+  const old={peer:"192.0.2.5",connectionId:"old",type:"status"}
+  const fresh={...old,connectionId:"new"}
+  const offline={...old,type:"offline"}
+  let clients=updateClients(updateClients({},old),fresh)
+  clients=updateClients(clients,offline)
+  assert.deepEqual(clients,{new:fresh.peer})
+  assert.deepEqual(updateClients(clients,{...fresh,type:"offline"}),{})
+  const tasks=[{...old,status:"running"},{...fresh,status:"running"},{...old,status:"done"},
+    {name:"run_codex_task",status:"running"}]
+  assert.deepEqual(offlineTasks(tasks,offline).map(t=>t.status),["unknown","running","done","running"])
+})
+
+test("repeated connected events do not leave a phantom headset",()=>{
+  for(const connectionId of ["socket",undefined]){
+    const e={type:"status",peer:"192.0.2.4",connectionId}
+    const clients=updateClients(updateClients({},e),e)
+    assert.deepEqual(updateClients(clients,{...e,type:"offline"}),{})
+  }
+})
 
 test("Windows and PICO advertise the same release",()=>{
   const read=path=>readFileSync(new URL(path,import.meta.url),"utf8")
