@@ -364,16 +364,17 @@ async def serve(host: str, port: int, workspace: Path, desktop=None) -> None:
                 desktop.disconnected(ws)
             log_event(f"VR client disconnected: {remote}")
 
-    async with websockets.serve(on_connect, host, port, max_size=MAX_MESSAGE_BYTES):
-        if desktop:
-            desktop.listening(runtime if mode != "live" else None)
-        log_event(f"PICO VR Voice Bridge listening on ws://{host}:{port} (workspace={workspace})")
-        try:
+    try:
+        async with websockets.serve(on_connect, host, port, max_size=MAX_MESSAGE_BYTES):
+            if desktop:
+                desktop.listening(runtime if mode != "live" else None)
+            log_event(f"PICO VR Voice Bridge listening on ws://{host}:{port} (workspace={workspace})")
             async with discovery(host, port):
                 await asyncio.Future()
-        finally:
-            if mode != "live":
-                await runtime.speaker.gpu.close()
+    finally:
+        # WebSocket handlers must cancel and join their turns before we drain stdout.
+        if mode != "live":
+            await runtime.speaker.gpu.close()
 
 
 def main() -> None:

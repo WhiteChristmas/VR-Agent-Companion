@@ -1,5 +1,6 @@
 import asyncio
-from contextlib import aclosing
+import os
+from contextlib import aclosing, asynccontextmanager, nullcontext
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
@@ -7,6 +8,7 @@ from unittest.mock import AsyncMock, Mock, patch
 from local_voice import LocalVoice, MAX_BYTES
 from speech import Speaker, play_reply
 from setup_voice import verify_line
+from server import serve
 from voice_turns import synthesize_ahead
 
 
@@ -58,6 +60,38 @@ class VoicePipeTests(unittest.IsolatedAsyncioTestCase):
             await task
         self.proc.kill.assert_called_once()
         self.assertFalse(self.gpu.lock.locked())
+
+    async def test_shutdown_cancels_headset_turn_before_draining_worker(self):
+        # Real process exit signals EOF asynchronously, after kill() returns.
+        self.proc.kill.side_effect = lambda: asyncio.get_running_loop().call_soon(self.pipe.feed_eof)
+        speaker = Speaker(None)
+        speaker.provider, speaker.gpu = "cosy", self.gpu
+        started = asyncio.Event()
+        self.proc.stdin.drain.side_effect = started.set
+        runtime = Mock(speaker=speaker)
+
+        @asynccontextmanager
+        async def connections(*args, **kwargs):
+            turn = asyncio.create_task(speaker.synthesize("你好"))
+            try:
+                yield
+            finally:
+                turn.cancel()
+                await asyncio.gather(turn, return_exceptions=True)
+
+        with patch.dict(os.environ, NAIWA_MODE="local"), patch("server.load_dotenv"), \
+                patch("server.install_extensions"), patch("server.AgentRuntime", return_value=runtime), \
+                patch("server.websockets.serve", connections), patch("server.discovery", return_value=nullcontext()), \
+                patch("speech.windows_speech") as fallback:
+            service = asyncio.create_task(serve("127.0.0.1", 0, None))
+            await asyncio.wait_for(started.wait(), 2)
+            service.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await asyncio.wait_for(service, 2)
+            fallback.assert_not_called()
+        self.proc.kill.assert_called_once()
+        self.proc.wait.assert_awaited_once()
+        self.assertIsNone(self.gpu.process)
 
     async def test_oversized_chunk(self):
         self.pipe.feed_data(frame(MAX_BYTES+2))

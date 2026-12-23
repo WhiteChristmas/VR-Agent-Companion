@@ -68,6 +68,8 @@ The desktop shows recent transcripts and tasks in RAM, including Codex jobs that
 
 ### Voice Studio
 
+**5.0.1** waits for headset sessions to cancel active speech before closing the shared GPU worker. A simulated shutdown during synthesis covers delayed pipe closure and checks that no Windows fallback starts. Live headset shutdown was not tested.
+
 Open **设置 → 语音工作室** in the Windows app in Agent or Local mode. **电脑试听** generates one fixed Chinese line and plays it on the PC. It never reads your chats or switches the headset voice. **应用** changes future replies for the current service session. Gemini still uses its own voice setting and has no paid preview button.
 
 | Engine | How it speaks |
