@@ -128,6 +128,39 @@ print(json.dumps(dict(type="item.completed",item=dict(type="agent_message",text=
         self.assertEqual("private-output"*900, stdout[0]["item"]["aggregated_output"])
         self.assertEqual("done", result["stdout"])
 
+    def test_codex_skips_oversized_lines_and_reads_final_unterminated_reply(self):
+        script = """
+import json, sys
+sys.stdin.buffer.read()
+for pipe in (sys.stdout, sys.stderr):
+    print("x" * (8 * 1024 * 1024 + 100), file=pipe)
+print("diagnostic", file=sys.stderr)
+print(json.dumps(dict(type="item.completed",item=dict(type="agent_message",text="done"))), end="")
+"""
+        lines = []
+        result = asyncio.run(workspace_tools.run_streaming_subprocess(
+            [sys.executable, "-c", script], self.workspace, 15, "Codex", codex_prompt="test",
+            on_cli=lambda stream, line: lines.append((stream, line))))
+        self.assertEqual({"exit_code": 0, "stdout": "done", "stderr": "diagnostic"}, result)
+        warnings = [line for stream, line in lines if stream == "system"]
+        self.assertEqual(2, len(warnings))
+        self.assertTrue(all(any(pipe in msg for msg in warnings) for pipe in ("stdout", "stderr")))
+        self.assertEqual(1, sum(stream == "stdout" for stream, _ in lines))
+        self.assertEqual(("exit", "0"), lines[-1])
+
+    def test_oversized_final_event_does_not_reuse_earlier_reply(self):
+        script = """
+import json, sys
+sys.stdin.buffer.read()
+print(json.dumps(dict(type="item.completed",item=dict(type="agent_message",text="earlier"))))
+print("x" * (8 * 1024 * 1024 + 1), end="")
+"""
+        result = asyncio.run(workspace_tools.run_streaming_subprocess(
+            [sys.executable, "-c", script], self.workspace, 15, "Codex", codex_prompt="test"))
+        self.assertNotEqual(0, result["exit_code"])
+        self.assertEqual("", result["stdout"])
+        self.assertIn("stdout", result["stderr"])
+
     def test_codex_runtime_failure_overrides_successful_cli_exit(self):
         script = """
 import json,sys

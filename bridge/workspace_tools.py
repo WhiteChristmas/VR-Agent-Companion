@@ -130,6 +130,22 @@ def _format_codex_event(raw_line: str, state: dict[str, str]) -> str | None:
     return None
 
 
+async def _read_output_line(stream: asyncio.StreamReader) -> bytes | None:
+    """Return None for one oversized record, b'' for EOF. Never parse a split JSON tail."""
+    oversized = False
+    while True:
+        try:
+            raw = await stream.readuntil(b"\n")
+        except asyncio.LimitOverrunError as exc:
+            # Consume only the prefix known not to include the next delimiter.
+            await stream.readexactly(exc.consumed)
+            oversized = True
+            continue
+        except asyncio.IncompleteReadError as exc:
+            raw = exc.partial
+        return None if oversized else raw
+
+
 async def run_streaming_subprocess(
     cmd: list[str],
     cwd: Path,
@@ -177,7 +193,18 @@ async def run_streaming_subprocess(
         if stream is None:
             return
         while True:
-            raw = await stream.readline()
+            raw = await _read_output_line(stream)
+            if raw is None:
+                channel = "stderr" if is_stderr else "stdout"
+                warning = f"{channel} 单行超过 8 MiB，已跳过该行。"
+                if on_cli:
+                    on_cli("system", warning)
+                if codex_prompt is not None and not is_stderr:
+                    codex_state.pop("response", None)
+                    codex_state["skipped"] = warning
+                recent_lines.append(warning)
+                dirty = True
+                continue
             if not raw:
                 break
             line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
@@ -252,7 +279,8 @@ async def run_streaming_subprocess(
         if proc.returncode == 0:
             stdout_text = codex_state.get("response", "")
             if not stdout_text:
-                return {"exit_code": 1, "stdout": "", "stderr": "Codex returned no final message"}
+                reason = codex_state.get("skipped", "") + "Codex returned no final message"
+                return {"exit_code": 1, "stdout": "", "stderr": reason}
     stderr_text = "\n".join(stderr_chunks).strip()
     return {
         "exit_code": proc.returncode if proc.returncode is not None else -1,

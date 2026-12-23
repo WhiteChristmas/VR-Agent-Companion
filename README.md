@@ -102,6 +102,8 @@ For a persistent selection set `NAIWA_TTS=qwen` or `NAIWA_TTS=cosy` in `bridge/.
 
 ### Watching Codex
 
+**5.0.8** skips individual stdout or stderr lines above 8 MiB and shows a warning in the formatted console. Later lines still arrive. If an oversized stdout event leaves no subsequent final reply, the bridge reports a missing result instead of reusing an earlier answer. Tested locally with simulated CLI processes, including output without a final newline. No live Codex task or headset was used.
+
 **5.0.7** keeps the tail of long command output and stderr in the headset console so a short exit message no longer displaces an entire error report. Raw JSONL still favors complete events. Verified locally with synthetic CLI events and repeated buffer overflows, without a live Codex job or headset.
 
 **5.0.6** keeps running tasks visible by dropping inactive rows first at the 100-row Windows and 30-row headset limits. If every row is running, the oldest row is dropped. Windows also reserves log space for running sessions before retaining completed logs. Local tests use synthetic task histories and CLI output. No live Codex jobs or headset were used.

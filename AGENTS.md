@@ -3,7 +3,7 @@
 ## Overview
 `VR Agent Companion` (VR 智能体伴侣) is a native PICO Spatial SDK (Android / Kotlin) client paired with a local Windows voice agent (`bridge/`) and a Windows tray control center (`desktop/`). **Naiwa (奶蛙)** is the default character. Keep product identity separate from character names, models and voice settings.
 
-- **Current Version:** `5.0.7` (`versionCode = 27`, declared in [app/build.gradle.kts](app/build.gradle.kts))
+- **Current Version:** `5.0.8` (`versionCode = 28`, declared in [app/build.gradle.kts](app/build.gradle.kts))
 - **Application ID / Package:** `com.example.picospatialdemo.pa7f3c912` *(temporary demo identity; change only intentionally, as changing `applicationId` alters app identity and local data continuity)*
 - **PICO Spatial SDK BOM:** `com.pico.spatial:bom:6.3.4` (`compileSdk = 35`, `minSdk = 35`, `targetSdk = 35`, ABI `arm64-v8a`)
 - **Container Shape:** `volumetric` transparent mascot (`DefaultWindowContainer`, `540x680x400` dp, `materialbackground=0`) + separate `planar` console (`NaiwaPanelWindow`, `760x620` dp)
