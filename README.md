@@ -110,6 +110,8 @@ This is a read-only process monitor with a stop control. It cannot attach to unr
 
 ### Headset CLI (4.2.4)
 
+**5.0.4** keeps a Codex task running if the connection drops while sending the mascot's working pose after the initial task ID send succeeds. If the ID send itself fails, the bridge skips execution. A successful send does not guarantee receipt by the headset. Tests used simulated socket failures and loopback recovery with a fake command. No real headset or live Codex execution was involved.
+
 In Agent mode an explicit stop from the headset or desktop ends the current tool sequence. Both clients show **已停止** and retain the log. Earlier file changes remain in place. A stopped job is distinct from a command failure or a transport disconnect.
 
 When the headset automatically reconnects to the same address it requests access to recent finished logs separately from running tasks. This keeps the original outcome and avoids repeat notifications. Clearing the feed, changing servers or disconnecting manually clears the finished IDs. If the PC has dropped a log, the headset retains the task summary.

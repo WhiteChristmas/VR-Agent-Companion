@@ -132,11 +132,13 @@ class AgentSession:
             await self.emit("tool", id=key, name=name, status=status, summary=summary[:600])
 
         try:
-            await update("正在执行…")
-            await self.mood("working")
             extra = {}
             if job:
+                await self.jobs.publish(job, "正在执行…", "running", starting=True)
                 extra["on_cli"] = lambda stream, line: self.jobs.record(job, stream, line)
+            else:
+                await update("正在执行…")
+                await self.mood("working")
             result = await self.execute(name, args, self.workspace, on_progress=update, **extra)
         except asyncio.CancelledError:
             if not job or not job.cancel_requested:

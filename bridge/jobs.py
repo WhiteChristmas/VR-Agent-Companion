@@ -88,22 +88,31 @@ class CodexJobs:
                 owner.tasks.discard(job.task)
                 job.owner = None
 
-    async def publish(self, job, summary, status):
+    async def publish(self, job, summary, status, *, starting=False):
         job.status = status
         job.summary = summary[:600]
         if self.observer:
             self.observer(job)
         owner = job.owner
         if owner is None:
+            if starting:
+                raise ConnectionError("No session to receive task ID")
             return
         if status != "running":
             owner.last_task = OUTCOMES.get(status, "任务结果未知。")
+        sent = False
         try:
             await owner.emit("tool", id=job.key, name="run_codex_task", status=status, summary=job.summary, cli=True)
-            if status != "running" and not owner.listening and (not owner.turn or owner.turn.done()):
+            sent = True
+            if starting:
+                await owner.mood("working")
+            elif status != "running" and not owner.listening and (not owner.turn or owner.turn.done()):
                 await owner.mood("working" if len(owner.tasks) > 1 else "idle")
         except (OSError, ConnectionClosed):
             self.detach(owner)
+            # Never launch if the ID send itself failed. Losing a pose update is harmless.
+            if starting and not sent:
+                raise
 
     async def restore_consoles(self, owner, keys):
         """Reattach finished logs without replaying tool events or changing last_task."""

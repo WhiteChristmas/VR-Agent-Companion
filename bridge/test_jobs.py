@@ -187,6 +187,30 @@ class RecoveryTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("未重新执行", (await self.tool(socket, "unknown"))["summary"])
         self.execute.assert_not_awaited()
 
+    async def test_connection_lost_after_task_id_before_working_pose(self):
+        ws = AsyncMock()
+        ws.send.side_effect = [None, OSError("lost after task ID"), OSError("still offline")]
+        agent = AgentSession(ws, Path.cwd(), None, None, None, None, self.execute, self.jobs)
+        self.finish.set()
+        result = await agent.run_tool("run_codex_task", {})
+        self.assertEqual({"stdout": "验证结束"}, result)
+        key = json.loads(ws.send.await_args_list[0].args[0])["id"]
+        self.assertEqual(2, ws.send.await_count)
+        async with websockets.connect(self.url) as socket:
+            await socket.send(json.dumps(dict(type="start", resume_tasks=[key])))
+            done = await self.tool(socket, "done")
+            self.assertIn("验证结束", done["summary"])
+        self.execute.assert_awaited_once()
+
+    async def test_failed_initial_task_id_delivery_does_not_launch_command(self):
+        ws = AsyncMock()
+        ws.send.side_effect = OSError("lost before task ID")
+        agent = AgentSession(ws, Path.cwd(), None, None, None, None, self.execute, self.jobs)
+        self.finish.set()
+        result = await agent.run_tool("run_codex_task", {})
+        self.assertIn("error", result)
+        self.execute.assert_not_awaited()
+
     async def test_stop_cancels_attached_task(self):
         async with websockets.connect(self.url + "/initial") as socket:
             await socket.send('{"type":"start"}')
