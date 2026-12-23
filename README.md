@@ -264,6 +264,8 @@ The bundled `naiwa.glb` is a procedural fallback based on the supplied reference
 - [nailong-laugh.mp3](https://github.com/Lurek-st/codex-pet-naiwa-enhanced/blob/5dd3910c126a2adbffcf4aaa578fb1ff97efee54/assets/audio/nailong-laugh.mp3) from [Lurek-st's enhanced pet](https://github.com/Lurek-st/codex-pet-naiwa-enhanced#credits--致谢) enables a short laugh. Tap the avatar when disconnected or muted and idle. Tap again to stop. Third-party audio may have separate terms.
 
 ## Connecting on Windows
+
+**5.0.9** sets a six-second read timeout while waiting for the WebSocket handshake. A port that accepts TCP and stays silent now triggers the existing retry schedule. The timeout does not limit idle time after the upgrade. Tested against a silent local TCP listener and virtual-clock retry tests, without a headset or physical Wi-Fi outage.
 After configuring `bridge/.env`, double-click `start-vr-agent.cmd` on a trusted private network and keep the window open. Check that the address in the headset settings matches the address printed in the console. Close the window to stop the bridge. The bridge exposes PC tools to clients that can reach its port. Do not expose it on public networks.
 
 **5.0.3** shows a retry countdown in the headset. Initial connection failures get three retries with delays of 1, 3 and 6 seconds. Once connected, a dropped session gets four additional retries after 10, 15, 20 and 30 seconds. A successful connection resets the delays. Disconnect manually to cancel. Virtual-clock tests cover the retry limits, countdown and cancellation. Wi-Fi outages on a physical headset were not tested.

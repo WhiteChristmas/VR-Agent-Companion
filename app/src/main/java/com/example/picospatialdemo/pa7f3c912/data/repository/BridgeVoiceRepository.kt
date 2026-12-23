@@ -18,6 +18,7 @@ import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import org.json.JSONObject
 import org.json.JSONArray
+import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -31,7 +32,8 @@ class BridgeVoiceRepository(
     private val recovery = TaskRecovery()
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(6, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.MILLISECONDS)
+        // Bound a silent HTTP upgrade. OkHttp clears the read timeout after switching to WebSocket.
+        .readTimeout(6, TimeUnit.SECONDS)
         .pingInterval(20, TimeUnit.SECONDS)
         .build()
 
@@ -97,7 +99,11 @@ class BridgeVoiceRepository(
                     _events.tryEmit(
                         VoiceBridgeEvent.Status(
                             ConnectionPhase.ERROR,
-                            "电脑连接失败，请确认语音服务已启动，并检查地址和网络。",
+                            if (t is SocketTimeoutException) {
+                                "电脑连接超时，请检查端口和语音服务是否正常。"
+                            } else {
+                                "电脑连接失败，请确认语音服务已启动，并检查地址和网络。"
+                            },
                         ),
                     )
                 }
