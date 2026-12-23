@@ -22,6 +22,17 @@ $asset = '../app/src/main/assets/naiwa-animated.glb'
 if (Test-Path $asset) { Copy-Item $asset build/ui/avatar.glb }
 & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /win32icon:build/companion.ico /out:build/VRCompanion.exe /r:System.Web.Extensions.dll /r:build/Microsoft.Web.WebView2.Core.dll /r:build/Microsoft.Web.WebView2.WinForms.dll Companion.cs
 if ($LASTEXITCODE) { throw 'Desktop build failed' }
+# Older shortcuts referenced desktop/companion.ico, which moved into build/.
+# Only migrate this build's existing shortcut, leaving custom icons alone.
+$link = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'VR Agent Companion.lnk'
+if (Test-Path -LiteralPath $link -PathType Leaf) {
+    $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+    $exe = (Resolve-Path build/VRCompanion.exe).Path
+    if ($shortcut.TargetPath -eq $exe -and $shortcut.IconLocation -eq "$PSScriptRoot\companion.ico,0") {
+        $shortcut.IconLocation = "$exe,0"
+        $shortcut.Save()
+    }
+}
 } finally {
     Pop-Location
 }
