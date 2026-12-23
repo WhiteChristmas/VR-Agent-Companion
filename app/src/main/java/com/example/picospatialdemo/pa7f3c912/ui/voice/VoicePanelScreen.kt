@@ -116,7 +116,7 @@ fun VoicePanelScreen(
             state.localAgent -> "本地助手"
             else -> "实时语音"
         }
-        ConnectionPhase.CONNECTING -> "连接电脑中"
+        ConnectionPhase.CONNECTING -> if (state.retrySeconds > 0) "${state.retrySeconds} 秒后重连" else "连接电脑中"
         ConnectionPhase.VOICE_CONNECTING -> "电脑已连接"
         ConnectionPhase.VOICE_ERROR -> "语音不可用"
         ConnectionPhase.DISCONNECTED -> "未连接"

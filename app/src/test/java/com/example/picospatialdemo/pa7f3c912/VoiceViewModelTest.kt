@@ -178,6 +178,55 @@ class VoiceViewModelTest {
     }
 
     @Test
+    fun establishedSessionRetriesLongerAndStopsAfterSevenAttempts() = runTest {
+        runCurrent()
+        viewModel.onEvent(Event.ConnectClicked)
+        fakeRepo.emit(VoiceBridgeEvent.Status(ConnectionPhase.CONNECTED, "ready"))
+        runCurrent()
+        for ((index, seconds) in listOf(1, 3, 6, 10, 15, 20, 30).withIndex()) {
+            fakeRepo.emit(VoiceBridgeEvent.Status(ConnectionPhase.ERROR, "offline"))
+            runCurrent()
+            assertEquals(seconds, viewModel.uiState.value.retrySeconds)
+            advanceTimeBy(seconds * 1000L)
+            assertEquals(1, viewModel.uiState.value.retrySeconds)
+            assertEquals(index + 1, fakeRepo.connections)
+            runCurrent()
+            assertEquals(0, viewModel.uiState.value.retrySeconds)
+            assertEquals(index + 2, fakeRepo.connections)
+        }
+        fakeRepo.emit(VoiceBridgeEvent.Status(ConnectionPhase.ERROR, "offline"))
+        advanceUntilIdle()
+        assertEquals(8, fakeRepo.connections)
+        assertEquals(ConnectionPhase.ERROR, viewModel.uiState.value.phase)
+        assertTrue(viewModel.uiState.value.isMuted)
+        assertNull(fakeRepo.sentText)
+    }
+
+    @Test
+    fun recoveryCancelsCountdownAndResetsNextDelay() = runTest {
+        runCurrent()
+        viewModel.onEvent(Event.ConnectClicked)
+        fakeRepo.emit(VoiceBridgeEvent.Status(ConnectionPhase.CONNECTED, "ready"))
+        repeat(3) {
+            fakeRepo.emit(VoiceBridgeEvent.Status(ConnectionPhase.ERROR, "lost"))
+            advanceUntilIdle()
+        }
+        fakeRepo.emit(VoiceBridgeEvent.Status(ConnectionPhase.DISCONNECTED, "lost"))
+        advanceTimeBy(2500)
+        assertEquals(8, viewModel.uiState.value.retrySeconds)
+        fakeRepo.emit(VoiceBridgeEvent.Status(ConnectionPhase.CONNECTED, "ready"))
+        advanceUntilIdle()
+        assertEquals(0, viewModel.uiState.value.retrySeconds)
+        assertEquals(4, fakeRepo.connections)
+        fakeRepo.emit(VoiceBridgeEvent.Status(ConnectionPhase.ERROR, "lost"))
+        runCurrent()
+        assertEquals(1, viewModel.uiState.value.retrySeconds)
+        viewModel.onEvent(Event.DisconnectClicked)
+        advanceUntilIdle()
+        assertEquals(4, fakeRepo.connections)
+    }
+
+    @Test
     fun pcRetryStopsAfterThreeAttempts() = runTest {
         viewModel.onEvent(Event.MicPermissionUpdated(true))
         viewModel.onEvent(Event.ConnectClicked)

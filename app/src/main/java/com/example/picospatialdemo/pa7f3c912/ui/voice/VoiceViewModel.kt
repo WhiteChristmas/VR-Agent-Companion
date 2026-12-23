@@ -19,6 +19,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+private val initialRetrySeconds = listOf(1, 3, 6)
+private val recoverySeconds = initialRetrySeconds + listOf(10, 15, 20, 30)
+
 class VoiceViewModel(
     private val repository: VoiceAgentRepository,
     private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
@@ -33,6 +36,7 @@ class VoiceViewModel(
     private var noticeExpiry: Job? = null
     private var reconnect: Job? = null
     private var attempts = 0
+    private var established = false
 
     init {
         viewModelScope.launch {
@@ -232,6 +236,7 @@ class VoiceViewModel(
         reconnect?.cancel()
         connectionRequested = true
         attempts = 0
+        established = false
         if (!state.hasMicPermission) {
             _uiState.update { it.copy(isMuted = true) }
             repository.setMuted(true)
@@ -247,24 +252,33 @@ class VoiceViewModel(
             is VoiceBridgeEvent.Status -> {
                 if (event.agentBusy) stopMoves()
                 val lost = event.phase == ConnectionPhase.DISCONNECTED || event.phase == ConnectionPhase.ERROR
-                val retry = lost && connectionRequested && attempts < 3
-                if (lost) feel(Feeling.CALM)
+                val delays = if (established) recoverySeconds else initialRetrySeconds
+                val retry = lost && connectionRequested && attempts < delays.size
+                if (lost) {
+                    reconnect?.cancel()
+                    feel(Feeling.CALM)
+                }
                 if (event.phase == ConnectionPhase.CONNECTED || event.phase == ConnectionPhase.VOICE_ERROR) {
+                    established = true
                     attempts = 0
                     reconnect?.cancel()
                 }
+                val waitSeconds = if (retry) delays[attempts++] else 0
                 if (retry) {
-                    val waitMs = listOf(1000L, 3000L, 6000L)[attempts++]
-                    reconnect?.cancel()
+                    val address = _uiState.value.serverAddress
                     reconnect = viewModelScope.launch {
-                        delay(waitMs)
-                        if (connectionRequested) repository.connect(_uiState.value.serverAddress)
+                        for (remaining in waitSeconds - 1 downTo 0) {
+                            delay(1000L)
+                            _uiState.update { it.copy(retrySeconds = remaining) }
+                        }
+                        if (connectionRequested) repository.connect(address)
                     }
                 }
                 _uiState.update {
                     it.copy(
                         phase = if (retry) ConnectionPhase.CONNECTING else event.phase,
-                        statusDetail = if (retry) "正在重连电脑（$attempts/3）" else event.detail.ifBlank { it.statusDetail },
+                        retrySeconds = waitSeconds,
+                        statusDetail = if (retry) "正在重连电脑（$attempts/${delays.size}）" else event.detail.ifBlank { it.statusDetail },
                         visionModel = if (lost) "" else it.visionModel,
                         console = if (lost) null else it.console,
                         noticeConsoleId = if (lost) null else it.noticeConsoleId,

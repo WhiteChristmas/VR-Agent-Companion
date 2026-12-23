@@ -256,4 +256,6 @@ The bundled `naiwa.glb` is a procedural fallback based on the supplied reference
 ## Connecting on Windows
 After configuring `bridge/.env`, double-click `start-vr-agent.cmd` on a trusted private network and keep the window open. Check that the address in the headset settings matches the address printed in the console. Close the window to stop the bridge. The bridge exposes PC tools to clients that can reach its port. Do not expose it on public networks.
 
-The headset retries lost PC connections after 1, 3 and 6 seconds. The bridge separately retries voice sessions, using a Gemini checkpoint when available. A voice outage leaves PC task updates active. A lost PC connection marks unfinished results as unknown until a recovery update arrives. Requests are never automatically replayed.
+**5.0.3** shows a retry countdown in the headset. Initial connection failures get three retries with delays of 1, 3 and 6 seconds. Once connected, a dropped session gets four additional retries after 10, 15, 20 and 30 seconds. A successful connection resets the delays. Disconnect manually to cancel. Virtual-clock tests cover the retry limits, countdown and cancellation. Wi-Fi outages on a physical headset were not tested.
+
+The bridge separately retries voice sessions, using a Gemini checkpoint when available. A voice outage leaves PC task updates active. A lost PC connection marks unfinished results as unknown until a recovery update arrives. Requests are never automatically replayed.

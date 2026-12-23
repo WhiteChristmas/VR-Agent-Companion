@@ -22,6 +22,7 @@ data class VoiceUiState(
     val serverAddress: String = DEFAULT_BRIDGE_ADDRESS,
     val phase: ConnectionPhase = ConnectionPhase.DISCONNECTED,
     val statusDetail: String = "Ready to connect",
+    val retrySeconds: Int = 0,
     val localAgent: Boolean = false,
     val audioInput: Boolean = true,
     val mood: PetMood = PetMood.IDLE,
