@@ -102,6 +102,8 @@ For a persistent selection set `NAIWA_TTS=qwen` or `NAIWA_TTS=cosy` in `bridge/.
 
 ### Watching Codex
 
+**5.0.7** keeps the tail of long command output and stderr in the headset console so a short exit message no longer displaces an entire error report. Raw JSONL still favors complete events. Verified locally with synthetic CLI events and repeated buffer overflows, without a live Codex job or headset.
+
 **5.0.6** keeps running tasks visible by dropping inactive rows first at the 100-row Windows and 30-row headset limits. If every row is running, the oldest row is dropped. Windows also reserves log space for running sessions before retaining completed logs. Local tests use synthetic task histories and CLI output. No live Codex jobs or headset were used.
 
 ![Codex CLI 显示示例任务的 Git 状态、测试命令、五项测试结果和退出码](docs/images/cli.png)

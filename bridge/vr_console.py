@@ -55,8 +55,11 @@ class Console:
         self.sizes[mode] += len(text) + 1
         while self.sizes[mode] > self.LIMIT:
             self.trimmed.add(mode)
-            if len(queue) == 1:
-                queue[0] = queue[0][-(self.LIMIT - 1):]
+            excess = self.sizes[mode] - self.LIMIT
+            # Preserve the end of long transcripts when a short exit event follows.
+            # For raw JSONL prefer whole events whenever they fit.
+            if excess <= len(queue[0]) and (mode != "stdout" or len(queue) == 1):
+                queue[0] = queue[0][excess:]
                 self.sizes[mode] = self.LIMIT
                 break
             self.sizes[mode] -= len(queue.popleft()) + 1

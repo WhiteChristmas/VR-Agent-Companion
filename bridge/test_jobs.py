@@ -9,6 +9,33 @@ import websockets
 
 from agent import AgentSession
 from jobs import CodexJobs, Job
+from vr_console import Console
+
+
+class ConsoleHistoryTest(unittest.TestCase):
+    def test_large_command_keeps_failure_detail_after_turn_and_exit(self):
+        console = Console()
+        item = dict(type="command_execution", aggregated_output="x" * 200000 + "\n编译失败 🔧",
+                    exit_code=1, status="failed")
+        console.record("stdout", json.dumps(dict(type="item.completed", item=item)))
+        console.record("stdout", '{"type":"turn.completed"}')
+        console.record("exit", "1")
+        tail = console.read("console")
+        self.assertIn("较早输出已省略", tail)
+        self.assertIn("编译失败 🔧\n命令退出码 1", tail)
+        self.assertTrue(tail.endswith("CLI 退出码 1"))
+        self.assertTrue(console.read("stdout").endswith('{"type":"turn.completed"}'))
+
+    def test_stderr_matches_bounded_tail_across_repeated_evictions(self):
+        console = Console()
+        console.LIMIT = 16
+        lines = []
+        for line in ["a" * 30, "B", "中文", "", "0123456789", "C", "D" * 16, "E"]:
+            lines.append(line)
+            console.record("stderr", line)
+            self.assertEqual("\n".join(lines)[-15:], console.read("stderr").split("\n", 1)[1])
+            self.assertEqual(16, console.sizes["stderr"])
+        self.assertEqual("", console.read("console"))
 
 
 class ConsolePollingTest(unittest.IsolatedAsyncioTestCase):
