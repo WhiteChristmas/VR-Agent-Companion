@@ -863,6 +863,22 @@ class VoiceViewModelTest {
         assertEquals(12L, guard.acceptAudioChunk(nowNs = 22_000_000L))
         assertNull(guard.acceptAudioChunk(nowNs = 23_000_000L))
     }
+
+    @Test
+    fun chooseNonRepeatingMoveAvoidsRepetitionAndGuardsStaticAvatar() {
+        val pool = listOf(PetMove.nod, PetMove.wink, PetMove.wave)
+        val first = com.example.picospatialdemo.pa7f3c912.ui.voice.chooseNonRepeatingMove(pool, emptyList(), hasMotion = true)
+        assertEquals(PetMove.nod, first)
+
+        val second = com.example.picospatialdemo.pa7f3c912.ui.voice.chooseNonRepeatingMove(pool, listOf(PetMove.nod), hasMotion = true)
+        assertEquals(PetMove.wink, second)
+
+        val lru = com.example.picospatialdemo.pa7f3c912.ui.voice.chooseNonRepeatingMove(pool, listOf(PetMove.wink, PetMove.wave, PetMove.nod), hasMotion = true)
+        assertEquals(PetMove.wink, lru)
+
+        val staticResult = com.example.picospatialdemo.pa7f3c912.ui.voice.chooseNonRepeatingMove(pool, emptyList(), hasMotion = false)
+        assertNull(staticResult)
+    }
 }
 
 private class FakeVoiceAgentRepository : VoiceAgentRepository {

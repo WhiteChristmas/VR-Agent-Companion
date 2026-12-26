@@ -13,6 +13,7 @@ from collections import deque
 from commands import (
     GESTURES, HELP, PERFORMANCES, gesture_sequence, local_reply, normalize_cue, pet_reply, reply_gesture,
 )
+from auto_behavior import AutoBehaviorSelector
 from brain import Brain
 from jobs import CodexJobs, STOPPED
 from speech import Endpoint, play_reply
@@ -71,11 +72,14 @@ REACTIONS = {
 
 
 class AgentSession:
-    def __init__(self, ws, workspace, brain, speaker, recognizer, memory, execute, jobs=None, *, journal=None):
+    def __init__(self, ws, workspace, brain, speaker, recognizer, memory, execute, jobs=None, *, journal=None, static_avatar=False):
         self.ws = ws
         self.workspace = workspace
         self.brain = brain
         self.character = "naiwa"
+        self.static_avatar = bool(static_avatar)
+        self.behavior = AutoBehaviorSelector(self.character, has_motion=None if not self.static_avatar else False)
+        self.last_behavior = None
         self.speaker = speaker
         self.recognizer = recognizer
         self.memory = memory
@@ -110,6 +114,7 @@ class AgentSession:
             await self.interrupt()
             self.history.clear()
             self.character = key
+            self.behavior.set_character(key, has_motion=False if self.static_avatar else None)
         await self.emit("character", id=key)
 
     async def reset_wake(self):
@@ -156,6 +161,7 @@ class AgentSession:
 
     async def interrupt(self):
         self.active_turn_id = self.turn_seq + 1
+        self.last_behavior = self.behavior.on_interrupt()
         if self.turn and not self.turn.done():
             self.turn.cancel()
             await asyncio.gather(self.turn, return_exceptions=True)
@@ -304,9 +310,14 @@ class AgentSession:
             async with aclosing(synthesize_ahead(self.speaker, line, local, **extra)) as stream:
                 async for audio in stream:
                     if not speaking:
-                        gesture = reply_gesture(line)
-                        if gesture:
-                            await self.emit("pet", state="speaking", action=gesture)
+                        choice = self.behavior.select(
+                            tone="steady",
+                            activity="speaking",
+                            preferred=reply_gesture(line),
+                        )
+                        self.last_behavior = choice
+                        if choice.gesture:
+                            await self.emit("pet", state="speaking", action=choice.gesture)
                         else:
                             await self.mood("speaking")
                         speaking = True

@@ -22,6 +22,18 @@ enum class Feeling(val label: String, val response: PetMove?) {
     }
 }
 
+/** Choose one non-repeating move for animated avatars; return null for static ones. */
+internal fun chooseNonRepeatingMove(
+    candidates: List<PetMove>,
+    recent: List<PetMove>,
+    hasMotion: Boolean = true,
+): PetMove? {
+    if (!hasMotion || candidates.isEmpty()) return null
+    return candidates.firstOrNull { it !in recent }
+        ?: recent.firstOrNull { it in candidates }
+        ?: candidates.first()
+}
+
 /** Choose one body gesture. The audio layer independently drives the jaw. */
 internal fun reaction(
     feeling: Feeling, style: IdleStyle, requested: String?, speaking: Boolean, resting: Boolean,
