@@ -71,7 +71,7 @@ class ObservedSocket:
                 extra.update(audioSource="audio_track", receiveMs=receive_ms, writeMs=write_ms)
         if turn_id is not None:
             extra["turnId"] = turn_id
-        publish(type="timing", asr=asr, thinking=thinking, synthesis=synthesis,
+        publish(type="timing", connectionId=self.connection_id, asr=asr, thinking=thinking, synthesis=synthesis,
                 total=total, **extra)
 
     def __aiter__(self):

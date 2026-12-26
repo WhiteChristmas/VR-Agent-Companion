@@ -14,7 +14,7 @@ from desktop_host import ObservedSocket
 
 from agent import AgentSession
 from memory import Memory
-from voice_bench import BENCHMARK_SENTENCES, StageTiming, run_offline_benchmark, summarize_benchmark
+from voice_bench import BENCHMARK_SENTENCES, StageTiming, device_report, run_offline_benchmark, summarize_benchmark
 
 
 class FakeSocket:
@@ -44,6 +44,53 @@ class FakeSocket:
 
 
 class VoiceBenchTests(unittest.IsolatedAsyncioTestCase):
+    def test_device_disconnect_reused_turn_and_missing_ack(self):
+        start = dict(type="sample", connectionId="a", turnId=1, sentence=1, mode="warm")
+        done = dict(type="timing", connectionId="a", turnId=1, endpoint=10, asr=20,
+                    firstSentence=30, synthesis=40, send=5, playback=50,
+                    receiveMs=7, writeMs=15, audioSource="audio_track")
+        report = device_report([
+            start, dict(type="offline", connectionId="a"),
+            start | dict(connectionId="b", sentence=2),
+            done | dict(playback=1000),
+            done | dict(connectionId="b"), done | dict(connectionId="b", playback=500),
+            start | dict(connectionId="b", turnId=2, sentence=3),
+            dict(type="timing", connectionId="b", turnId=2, synthesis=200),
+        ])
+        self.assertEqual("audio_track", report["source"])
+        self.assertFalse(report["warm_target_met"])
+        self.assertIsNone(report["cold"]["median_ms"])
+        warm = report["warm"]
+        self.assertEqual(1, warm["count"])
+        self.assertEqual(155, warm["median_ms"])
+        self.assertEqual(155, warm["p95_ms"])
+        self.assertEqual(15, warm["offsets"]["write_ms"]["median_ms"])
+        self.assertEqual(17, warm["missing"])
+        self.assertEqual(list(range(4, 21)), warm["missing_sentences"])
+        self.assertEqual({1: "disconnected", 3: "missing_ack"}, warm["failed_sentences"])
+
+    def test_device_rejects_partial_stages_invalid_offsets_and_old_clients(self):
+        rows = []
+        for i, change in enumerate([dict(asr=None), dict(writeMs=100), dict(asr=False),
+                                    dict(audioSource="legacy"), dict(asr=float("nan"))], 1):
+            rows.append(dict(type="sample", connectionId="a", turnId=i, sentence=i, mode="cold"))
+            rows.append(dict(type="timing", connectionId="a", turnId=i, endpoint=1, asr=2,
+                             firstSentence=3, synthesis=4, send=5, playback=8,
+                             receiveMs=6, writeMs=7, audioSource="audio_track") | change)
+        cold = device_report(rows)["cold"]
+        self.assertEqual(0, cold["count"])
+        self.assertIsNone(cold["p95_ms"])
+        self.assertEqual(dict(missing_stage=1, invalid_offsets=1, invalid_stage=2,
+                              unsupported_source=1), cold["failures"])
+
+    def test_mixed_sources_and_duplicate_slots_cannot_pass(self):
+        with self.assertRaises(ValueError):
+            summarize_benchmark([StageTiming(1, "warm"), StageTiming(2, "warm", source="audio_track")])
+        start = dict(type="sample", connectionId="a", turnId=1, sentence=1, mode="warm")
+        for change in (dict(turnId=2), dict(sentence=2), dict(sentence=21)):
+            with self.assertRaises(ValueError):
+                device_report([start, start | change])
+
     async def test_playback_offsets_are_validated_and_counted_once(self):
         ws = ObservedSocket(SimpleNamespace(remote_address=("127.0.0.1", 1234)))
         session = AgentSession(ws, Path.cwd(), None, None, None, None, AsyncMock())
@@ -57,10 +104,15 @@ class VoiceBenchTests(unittest.IsolatedAsyncioTestCase):
             publish.assert_not_called()
             await session._handle_playback_ack(ack)
             await session._handle_playback_ack(ack)
-            publish.assert_called_once_with(type="timing", turnId=1, endpoint=1, asr=2,
+            publish.assert_called_once_with(type="timing", connectionId=ws.connection_id, turnId=1, endpoint=1, asr=2,
                                             thinking=3, firstSentence=3, synthesis=4, send=5,
                                             playback=25, total=40, audioSource="audio_track",
                                             receiveMs=7, writeMs=12)
+            report = device_report([
+                dict(type="sample", connectionId=ws.connection_id, turnId=1, sentence=1, mode="warm"),
+                publish.call_args.kwargs,
+            ])
+            self.assertEqual(40, report["warm"]["median_ms"])
             session.pending_timings[2] = record
             await session._handle_playback_ack(dict(turn_id=2, play_delay_ms=7))
             self.assertEqual("legacy", publish.call_args.kwargs["audioSource"])
@@ -86,10 +138,8 @@ class VoiceBenchTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             memory = Memory(root / "bench.sqlite3", root)
-            seen_timings = 0
 
             def factory(mode):
-                nonlocal seen_timings
                 captured = {"audio_turns": [], "frames": [], "last_timing": None}
                 ws = FakeSocket(captured)
                 speaker = AsyncMock()
@@ -111,6 +161,7 @@ class VoiceBenchTests(unittest.IsolatedAsyncioTestCase):
                 return agent, captured
 
             report = await run_offline_benchmark(factory, play_delay_ms=25)
+            self.assertEqual("synthetic", report["source"])
             self.assertEqual(20, report["sentences"])
             self.assertEqual(0, report["stale_audio_detected"])
             self.assertTrue(report["warm_target_met"])

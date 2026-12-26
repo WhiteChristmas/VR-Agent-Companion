@@ -57,6 +57,22 @@ CosyVoice 需 NVIDIA 环境及本地权重。先配置识别模型，再用 `uv 
 
 桌面进程事件只把 `playback` 加入阶段合计。`receiveMs` 和 `writeMs` 用来拆分等待时间。无来源的旧回执标为 `audioSource=legacy`，只能反映首包到达。阶段合计是估算值，不能替代用户说完到扬声器出声的实测。回归用例见 [PlaybackProbeTest](app/src/test/java/com/example/picospatialdemo/pa7f3c912/PlaybackProbeTest.kt) 和 [test_voice_bench.py](bridge/test_voice_bench.py)。
 
+### 生成延迟报告
+
+先用 `cd bridge` 和 `uv run python -m unittest -v test_voice_bench` 验证统计。离线套件使用文本输入和模拟播放数据，来源标为 `synthetic`，跳过语音识别的样本会显示空的识别统计。设备报告单独生成，每份文件只放一组相同设备、网络、角色和引擎配置的测量。
+
+在本地准备 UTF-8 JSONL。每句先写一行 `sample` 标注，再放对应的桌面 `timing` 事件。连接断开时保留 `offline` 事件的类型和连接编号。仅摘取计时字段，去掉进程消息的 `@vr ` 前缀，用一致的代号替换连接编号。不要保存完整进程日志、对话、令牌或网络地址。以下数据只演示格式。
+
+```jsonl
+{"type":"sample","mode":"warm","sentence":1,"connectionId":"a","turnId":1}
+{"type":"timing","connectionId":"a","turnId":1,"endpoint":200,"asr":120,"firstSentence":340,"synthesis":550,"send":5,"audioSource":"audio_track","receiveMs":8,"writeMs":20,"playback":65}
+{"type":"offline","connectionId":"a"}
+```
+
+在仓库根目录运行 `python bridge/voice_bench.py "$env:TEMP/voice-run.jsonl"`。按 [固定句集](bridge/voice_bench.py) 以 1 到 20 编号，分别标注 `cold`、`warm`、`barge_in`。连接和轮次共同确定一次尝试。无播放字段的初步计时不结算，重复回执不重复计数。重连后更换连接代号。重复句子编号或重复登记同一轮会报错。
+
+每组的成功数、未登记句数和各原因失败数之和应为 20。`missing_sentences` 列出未登记句子编号，`failed_sentences` 按句子编号列出断线、回执缺失、旧来源或无效计时。中位数与 P95 只使用成功样本，空组返回 `null`。只有热启动 20 句全部成功才判断是否达到 3 秒目标。模拟结果仅用于回归，设备阶段合计仍需与实际听感对照。
+
 ## 接口与数据边界
 
 头显通过 WebSocket 发出 start、text、mute、character、cli_read 等消息。音频走二进制帧。PC 向头显返回 status、pet、transcript、tool 和按需 cli 事件。Windows 确认仅通过桌面子进程私有管道传回，不从头显接收审批决定。变更接口时同时检查当前和上一版客户端可否处理缺失字段，先补模拟事件测试。
