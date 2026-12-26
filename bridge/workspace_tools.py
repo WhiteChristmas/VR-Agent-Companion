@@ -16,6 +16,8 @@ from typing import Any
 
 from google.genai import types
 
+from codex_detect import detect_codex
+
 PORTABLE_JDK = Path.home() / ".pico" / "primer-cli" / "jdk" / "jdk-21.0.13.1+2"
 
 
@@ -380,7 +382,7 @@ async def execute_tool(
             prompt = str(args.get("prompt") or "").strip()
             if not prompt:
                 return {"error": "Empty prompt"}
-            codex = shutil.which("codex")
+            codex = detect_codex(path_lookup=shutil.which).path
             if not codex:
                 return {"error": "Codex CLI not found. Install it and add it to PATH on the bridge PC."}
             return await run_streaming_subprocess(

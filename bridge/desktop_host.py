@@ -16,6 +16,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from server import BRIDGE_DIR, DEFAULT_WORKSPACE, serve
+from codex_detect import detect_codex
 from local_voice import ENGINES, PRESETS, PREVIEW, installed
 from speech import Speaker, prepare_pcm_for_playback, windows_speech, character_voice, voice_tone
 
@@ -139,12 +140,13 @@ class Desktop:
             runtime.jobs.observer = lambda job: publish(
                 type="tool", name="run_codex_task", id=job.key, summary=job.summary, status=job.status)
         scheme = "wss://" if tls else "ws://"
+        codex_info = detect_codex().to_dict()
         publish(type="listening", address=scheme + self.host + ":8765",
                 tls=bool(tls), fingerprint=fingerprint or "",
                 model=(runtime.brain.model if runtime.brain else "本地指令") if runtime else "Gemini Live",
                 asr=("SenseVoice" if runtime.recognizer else "仅文字") if runtime else "Gemini Live",
                 voice=runtime.speaker.provider if runtime else "Gemini Live",
-                codex=bool(shutil.which("codex")), memory=bool(runtime),
+                codex=bool(codex_info["available"]), codexInfo=codex_info, memory=bool(runtime),
                 configurable=bool(runtime and runtime.brain),
                 gemini=bool(runtime and runtime.speaker.client),
                 localVoices=[name for name in ENGINES if installed(name)],
@@ -200,6 +202,14 @@ class Desktop:
             return
         if kind == "paired_devices":
             self.publish_devices()
+            return
+        if kind == "check_codex":
+            async def probe():
+                info = await asyncio.to_thread(detect_codex)
+                publish(type="codex_info", info=info.to_dict())
+            task = asyncio.create_task(probe())
+            self._bg_tasks.add(task)
+            task.add_done_callback(self._bg_tasks.discard)
             return
         if not self.runtime:
             return

@@ -92,6 +92,7 @@ function Approval({request,count}){
 function App(){
   const [pairPending,setPairPending]=useState([])
   const [devices,setDevices]=useState([])
+  const [codexInfo,setCodexInfo]=useState(null)
   const [pending,setPending]=useState([])
   const [role,choose]=useState(()=>Object.hasOwn(characters,localStorage.getItem("role"))?localStorage.getItem("role"):"naiwa")
   const [portrait,setPortrait]=useState(false)
@@ -115,11 +116,12 @@ function App(){
       if(["pair_request","pair_request_end","starting","stopped"].includes(e.type))setPairPending(old=>pairQueue(old,e))
       switch(e.type){
         case "paired_devices":setDevices(e.items||[]);break
+        case "codex_info":setCodexInfo(e.info||null);break
         case "character":if(Object.hasOwn(characters,e.id))choose(e.id);break
         case "audition":update(e);break
         case "timing":measure(e);break
         case "starting": measure(null);update(null);W("");S(e);break
-        case "listening":S(e);log("已监听 "+e.address);break
+        case "listening":S(e);setCodexInfo(e.codexInfo||null);log("已监听 "+e.address);break
         case "stopped": S(e);C({});P({});M({items:[]});setDevices([]);log("服务已停止")
           T(old=>old.map(t=>t.status==="running"?{...t,status:"unknown"}:t));break
         case "status":if(e.state==="connected"){C(old=>updateClients(old,e));log("头显已连接 "+e.peer)}break
@@ -147,7 +149,7 @@ function App(){
   const button=<button className="primary" disabled={service.type==="starting"} onClick={()=>{
     if(!online||(!connected&&!running)||confirm("停止服务会断开头显并中断任务，确定继续吗？"))send(online?"stop":"start")
   }}><Power/>{online?"停止服务":"启动服务"}</button>
-  const systems=[["语音识别",Mic,service.asr],["语音合成",AudioLines,service.voice],["语言模型",Brain,service.model],["电脑工具",Terminal,online?(service.codex?"Codex CLI":"未找到 Codex"):""]]
+  const systems=[["语音识别",Mic,service.asr],["语音合成",AudioLines,service.voice],["语言模型",Brain,service.model],["电脑工具",Terminal,online?(codexInfo?.available?(codexInfo.version?"Codex "+codexInfo.version:"Codex CLI"):(service.codex?"Codex CLI":"未找到 Codex")):""]]
   function task(t,detail){
     const Icon=t.status==="done"?Check:t.status==="running"?LoaderCircle:AlertCircle
     if(t.name==="run_codex_task"){
@@ -217,6 +219,17 @@ function App(){
          <span>{d.lastPeer||"—"} · {d.online?"在线":"离线"}</span></div>
         <button onClick={()=>{if(confirm(`撤销「${d.deviceName}」的配对？该设备会立即断开，需要重新配对才能连接。`))send("revoke_device",{deviceId:d.deviceId})}}>撤销配对</button>
        </div>)}
+     </section>
+     <section><h3>Codex CLI <button onClick={()=>send("check_codex")}>重新检测</button></h3>
+      {!codexInfo?<p>启动服务后检测本机 Codex CLI 路径与版本。</p>:
+       !codexInfo.available?<p>未检测到 Codex CLI。请安装并加入 PATH，或设置环境变量 CODEX_PATH。</p>:<>
+        <p>状态：可用 · 版本：{codexInfo.version||"未知版本"} · 来源：{({env:"环境变量",path:"PATH",store:"应用商店",npm:"npm"})[codexInfo.source]||codexInfo.source}</p>
+        <pre dir="ltr">{codexInfo.path}</pre>
+        {codexInfo.warning&&<p>{codexInfo.warning}</p>}
+        {codexInfo.candidates?.length>1&&<details><summary>全部候选版本（{codexInfo.candidates.length}）</summary>
+         <pre dir="ltr">{codexInfo.candidates.map(c=>`${c.source}: ${c.path} (${c.version||"未知版本"})`).join("\n")}</pre></details>}
+       </>}
+      <p>检测仅查询版本号，不会执行任何任务。</p>
      </section>
      {service.memory&&<VoiceStudio key={[service.voice,service.preset,service.speed,service.qwenVoice].join()} service={service} preview={preview} update={update}/>}
      {service.configurable&&<section><h3>语言模型</h3>
