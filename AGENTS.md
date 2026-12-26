@@ -9,7 +9,7 @@
 - **Container Shape:** `volumetric` transparent mascot (`DefaultWindowContainer`, `540x680x400` dp, `materialbackground=0`) + separate `planar` console (`NaiwaPanelWindow`, `760x620` dp)
 
 ## Collaboration
-Read [ROADMAP.md](ROADMAP.md) before choosing the next item. Record outcomes and unverified behavior in [CHANGELOG.md](CHANGELOG.md). See [DEVELOPMENT.md](DEVELOPMENT.md) for reproducible checks and [ASSETS.md](ASSETS.md) for local-only resources. The bundled original rigs use automatic motion. The optional whale portrait uses a dedicated rig. The optional dragon portrait is static. Never stage private builds or local portraits.
+Read [ROADMAP.md](ROADMAP.md) and [TASKS.md](TASKS.md) before choosing the next item. Follow the numbered acceptance fixes before release checks. Record outcomes and unverified behavior in [CHANGELOG.md](CHANGELOG.md). See [DEVELOPMENT.md](DEVELOPMENT.md) for reproducible checks and [ASSETS.md](ASSETS.md) for local-only resources. The bundled original rigs use automatic motion. The optional whale portrait uses a dedicated rig. The optional dragon portrait is static. Never stage private builds or local portraits.
 
 ## Architecture
 

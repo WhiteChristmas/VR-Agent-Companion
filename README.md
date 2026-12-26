@@ -28,9 +28,9 @@
 The **PICO Space Pro** client renders the 3D companion and spatial controls in Kotlin with the PICO Spatial SDK and SpatialUI. The **Windows agent** manages speech, model requests, project memory and tools. The headset can connect in text mode before you grant microphone access.
 
 > [!IMPORTANT]
-> Use a trusted private network. The headset connection is unencrypted and does not authenticate devices. Conversation, saved memory and resumed jobs are outside the tool approval gate.
+> On the development branch, use a trusted private network and the default TLS connection. Pair the headset in the Windows control center and compare the code and fingerprint. PC tools still require separate approval. See [security boundaries](SECURITY.md) and the [acceptance report and open tasks](TASKS.md) before deploying.
 
-Existing installs keep the same Android application ID, bridge settings, SQLite memory and character assets. The previous launcher still works.
+The application ID is unchanged. Update both clients together. Legacy SQLite facts are not automatically assigned to paired devices. Keep the original database until migration is verified.
 
 ## Features
 
@@ -76,7 +76,7 @@ Choose **迷你窗口** to keep Naiwa above other windows. During a Codex task, 
 
 Once the bridge environment and local avatar are set up, run `powershell -ExecutionPolicy Bypass -File desktop\build.ps1` from the repository root (Windows x64, Node/npm, .NET Framework 4.8 and WebView2 Runtime). Double-click `desktop\build\VRCompanion.exe` in place. Rebuild after replacing the character asset. The first build downloads a checksum-pinned WebView2 SDK and the dependencies in the npm lockfile.
 
-Use this app or the console launcher, one at a time. The app starts its own bridge on port 8765 on the preferred Private IPv4 network. **Only use on a trusted LAN. PC actions require review in the Windows client. Device pairing is not yet available.** No desktop management port is opened. Closing the window hides it. Double-click the tray icon to restore it or right-click to quit and stop the service. Windows login startup is opt-in.
+Use this app or the console launcher, one at a time. The app starts its own bridge on port 8765 on the preferred Private IPv4 network. **Only use on a trusted LAN. PC actions require review in the Windows client. First-time pairing requires the Windows control center.** No desktop management port is opened. Closing the window hides it. Double-click the tray icon to restore it or right-click to quit and stop the service. Windows login startup is opt-in.
 
 The desktop shows recent transcripts and tasks in RAM, including Codex jobs that outlive a headset connection. Stopping Codex does not undo earlier changes. Project memories use the same SQLite store as the headset. The model and voice fields apply to the current service session only. The always-on-top mini window and action previews run on this PC.
 
@@ -130,7 +130,7 @@ For a persistent selection set `NAIWA_TTS=qwen` or `NAIWA_TTS=cosy` in `bridge/.
 
 Open **Codex CLI** or click a Codex row in Tasks. The console follows the actual `codex exec --json` subprocess launched by this companion. It shows the delegated prompt, working directory, commands, command results, files, messages and process exit. An individual command can fail even when the CLI exits successfully. Use the session selector, expand button, filter, follow and copy controls, or switch to raw JSONL and stderr. Command output appears when Codex emits it, often at command completion.
 
-This is a read-only process monitor with a stop control. It cannot attach to unrelated shells. Raw output can contain private data. Review it before sharing. The WebView holds up to 100 tasks, 20,000 lines or 32 Mi characters across sessions in memory, with an explicit notice when earlier output is removed. Restarting the app clears that history.
+This is a read-only process monitor with a stop control. It cannot attach to unrelated shells. Raw output can contain private data. Review it before sharing. The WebView holds up to 100 tasks, 20,000 lines or 32 Mi characters across sessions in memory, with an explicit notice when earlier output is removed. Restarting clears the in-memory console. Task summaries and evidence can persist in the local SQLite journal.
 
 ### Headset CLI (4.2.4)
 
@@ -142,7 +142,7 @@ When the headset automatically reconnects to the same address it requests access
 
 Tap a Codex progress notice in chat to open that exact job. The selected session stays pinned when another job starts or finishes. Scroll back to pause following and choose **跟随最新** to resume. Floating notices use short activity labels for recognized test, build and Git commands. Inspect the CLI for the actual command and result.
 
-Use the updated local Agent bridge and open **CLI** or **任务 → 查看 CLI** on the headset. The default view renders commands, output, file changes and exit codes. Switch to JSONL or stderr to request those streams. Only the selected view of that headset session's task is requested, over the existing unencrypted LAN connection. Use only a trusted private network. Pause following to inspect older lines. Stopping a task requires confirmation and does not undo file changes.
+Use the updated local Agent bridge and open **CLI** or **任务 → 查看 CLI** on the headset. The default view renders commands, output, file changes and exit codes. Switch to JSONL or stderr to request those streams. Only the selected view of that headset session's task is requested, over the paired connection (TLS by default). Use only a trusted private network. Pause following to inspect older lines. Stopping a task requires confirmation and does not undo file changes.
 
 The bridge keeps the most recent 128 Ki characters per view per job, retaining up to 30 finished jobs for ten minutes. A transient reconnect can resume in-flight jobs. The desktop launch configuration and delegated input are excluded from the VR launch event. CLI output itself may echo sensitive content. Older servers and Live mode provide summaries only.
 
@@ -207,7 +207,7 @@ Rebuild the local GLB with the command below before packaging. In **角色**, sw
 
 ### V2.4 · Memory controls and optional reminders
 
-In local or agent mode, “暂停记忆” stops adding stored facts to subsequent model requests for this workspace. “查看记忆” still shows local notes. “恢复记忆” enables sharing again and “记忆状态” reports the setting. This cannot retract previous model requests. Clearing memory also clears the pending reminder, preserving your sharing preference.
+In local or agent mode, “暂停记忆” suppresses private facts for the current workspace, device and character. Received shared summaries remain eligible until revoked. “查看记忆” still shows local notes. “恢复记忆” enables sharing again and “记忆状态” reports the setting. This cannot retract previous model requests. Clearing memory also clears the pending reminder, preserving your sharing preference.
 
 “下次提醒我继续修改动作” stores a single project reminder locally, replacing any previous reminder. The next connection to that project consumes it as a system message. Use “查看下次提醒” or “取消下次提醒” to manage it. Reminders are never treated as executable instructions.
 
@@ -219,7 +219,7 @@ The mascot stage turns to the front, right, back or left using the PICO volume v
 
 ### V2.2 · Codex task recovery
 
-During a temporary transport loss, an already running Codex job continues on the same bridge process within its original 180-second timeout. On reconnect the app asks for updates by task ID. It never resends the instruction. The task panel displays actual command, file-change and reply events. The bridge keeps up to 30 final summaries in memory for ten minutes. Restarting the bridge loses those summaries. Task IDs stay in the running app and are cleared on explicit disconnect or a change of computer. A deliberate stop cancels still-attached work. Other tools are not resumed.
+During a temporary transport loss, an already running Codex job continues on the same bridge process within its original 180-second timeout. On reconnect the app asks for updates by task ID. It never resends the instruction. The task panel displays actual command, file-change and reply events. The bridge keeps up to 30 final summaries in memory for ten minutes. Restarting the bridge clears the live recovery cache. The separate task journal does not restore a live CLI stream. Task IDs stay in the running app and are cleared on explicit disconnect or a change of computer. A deliberate stop cancels still-attached work. Other tools are not resumed.
 
 ### V2.1 · Voice turns
 

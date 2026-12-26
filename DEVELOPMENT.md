@@ -1,6 +1,6 @@
 # 开发手册
 
-[路线图](ROADMAP.md) · [协作方式](CONTRIBUTING.md) · [资源说明](ASSETS.md) · [安全边界](SECURITY.md)
+[开发任务书](TASKS.md) · [路线图](ROADMAP.md) · [协作方式](CONTRIBUTING.md) · [资源说明](ASSETS.md) · [安全边界](SECURITY.md)
 
 ## 从干净检出开始
 
@@ -23,9 +23,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File desktop/build.ps1
 
 1. 需要语音识别时运行 `uv run --project bridge python bridge/setup_models.py`。未安装时保留文字输入。
 2. 首次配置可运行 `if (!(Test-Path bridge/.env)) { Copy-Item bridge/.env.example bridge/.env }`。离线调试写入 `NAIWA_MODE=local` 和 `NAIWA_TTS=off`。不要覆盖已有配置。Agent 模式可设置 Gemini 或兼容 Chat Completions 的模型服务。Live 模式单独处理语音。
-3. 运行 `desktop/build/VRCompanion.exe`，在专用网络查看监听地址。不要同时启动 `start-vr-agent.cmd`。控制台启动方式不提供局域网工具审批。桌面隐藏至托盘后仍在运行。
+3. 运行 `desktop/build/VRCompanion.exe`，在专用网络查看监听地址。不要同时启动 `start-vr-agent.cmd`。首次配对和局域网工具审批需要 Windows 控制中心。桌面隐藏至托盘后仍在运行。
 4. 头显安装包位于 `app/build/outputs/apk/debug/app-debug.apk`。经用户同意后先用 `pico-cli device list` 确认目标，再执行 `pico-cli app install app/build/outputs/apk/debug/app-debug.apk --replace --device <设备ID>`。安装和启动分开验证。保持应用 ID 和签名，避免卸载用户数据。
-5. 头显在连接设置中选择电脑或填入控制中心显示的地址。调试用 ADB 端口与应用连接的 8765 端口用途不同。发现服务是 `_vrcompanion._tcp.local.`。排障依次检查电脑监听、同一局域网、地址、握手、语音服务及工具审批状态。
+5. 头显在连接设置中选择电脑或填入控制中心显示的地址。使用默认 TLS，首次连接在 Windows 核对头显配对码和证书指纹后确认。调试用 ADB 端口与应用连接的 8765 端口用途不同。发现服务是 `_vrcompanion._tcp.local.`。排障依次检查电脑监听、同一局域网、地址、握手、语音服务及工具审批状态。
 
 ## 代码入口
 
@@ -48,3 +48,14 @@ CosyVoice 需 NVIDIA 环境及本地权重。先配置识别模型，再用 `uv 
 头显通过 WebSocket 发出 start、text、mute、character、cli_read 等消息。音频走二进制帧。PC 向头显返回 status、pet、transcript、tool 和按需 cli 事件。Windows 确认仅通过桌面子进程私有管道传回，不从头显接收审批决定。变更接口时同时检查当前和上一版客户端可否处理缺失字段，先补模拟事件测试。
 
 排查问题时只共享已脱敏的错误类型、版本、相对耗时和最小复现。不要上传工作区路径、CLI 原文、语音样本、数据库或凭据。
+
+## 跨端验收
+
+先核对[任务书](TASKS.md)的未通过项。只在独立检出、临时数据库和模拟设备上复现。下列命令在 `bridge` 目录执行，覆盖部分服务与组件，不需要真实音频或生产数据。
+
+```powershell
+uv run --frozen --python 3.11 python -m unittest -v test_release_gate_g1 test_pairing test_trusted_reconnect
+uv run --frozen --python 3.11 python -m unittest -v test_memory_migration test_memory_share test_task_journal test_proactive test_auto_behavior
+```
+
+本地助手连接先发送 `start`。首次配对使用 `pair_request` 和 `pair_status`，Windows 通过私有管道确认。头显在收到已连接状态并核验宿主后用 `resume_session` 恢复任务。连接成功只证明当前会话可用，另测断线后语音轮次重置和换地址。设备 ID、角色和工作区要在写入和读取两端一致。对照页面实际发出的消息检查数据，避免测试替页面补齐遗漏字段。
