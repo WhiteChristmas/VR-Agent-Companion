@@ -29,3 +29,11 @@ export function pairQueue(queue, event) {
   if (event.type === "pair_request" && !queue.some(item => item.id === event.id)) return [...queue,event]
   return queue
 }
+
+export function matchesMemoryContext(current, event) {
+  if (!current || !event) return false
+  if ((event.deviceId ?? "") !== (current.deviceId ?? "")) return false
+  if (event.character !== current.character) return false
+  if (event.reqId != null && current.reqId != null && event.reqId < current.reqId) return false
+  return true
+}

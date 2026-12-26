@@ -1,11 +1,11 @@
 import {version} from "./package.json"
-import React,{useEffect,useState} from "react"
+import React,{useEffect,useRef,useState} from "react"
 import {createRoot} from "react-dom/client"
 import {LayoutGrid,MessageCircle,Layers,Brain,Settings,Glasses,Box,ArrowUpRight,AudioLines,Terminal,Mic,Power,Check,Clock3,ChevronRight,PictureInPicture2,Minus,Plus,Trash2,Radio,Copy,Wifi,ChevronLeft,AlertCircle,LoaderCircle,Sparkles} from "lucide-react"
 import {Avatar} from "./Avatar"
 import {Console} from "./Console"
 import {record,labels,isActiveStatus} from "./cli.mjs"
-import {connectionKey,updateClients,offlineTasks,approvalQueue,pairQueue} from "./connections.mjs"
+import {connectionKey,updateClients,offlineTasks,approvalQueue,pairQueue,matchesMemoryContext} from "./connections.mjs"
 import "./styles.css"
 
 // Keep the Windows process pipe independent of the user's console code page.
@@ -136,8 +136,8 @@ function App(){
         case "pet":P(e);break
         case "cli":
         case "tool":T(old=>record(old,e,time));break
-        case "facts":M(e);break
-        case "share_preview_result":setSharePreview(e.preview||null);break
+        case "facts":if(matchesMemoryContext(memoryCtx.current,e))M(e);break
+        case "share_preview_result":if(matchesMemoryContext(memoryCtx.current,e))setSharePreview(e.preview||null);break
         case "task_history":
           T(old=>{
             const seen=new Set(old.map(t=>t.id))
@@ -154,10 +154,33 @@ function App(){
     return ()=>window.chrome.webview.removeEventListener("message",receive)
   },[])
   const [memoryRole,setMemoryRole]=useState("naiwa")
+  const [memoryDevice,setMemoryDevice]=useState("")
   const [shareTarget,setShareTarget]=useState("whale")
   const [shareText,setShareText]=useState("")
   const [sharePreview,setSharePreview]=useState(null)
-  useEffect(()=>{if(page===3&&service.memory)send("facts",{character:memoryRole})},[page,service,chat,memoryRole])
+  const memoryReqRef=useRef(0)
+  const memoryCtx=useRef({deviceId:"",character:"naiwa",reqId:0})
+  useEffect(()=>{
+    if(!devices.length){
+      if(memoryDevice)setMemoryDevice("")
+      return
+    }
+    if(!devices.some(d=>d.deviceId===memoryDevice)){
+      setMemoryDevice(devices[0].deviceId)
+      setSharePreview(null)
+    }
+  },[devices,memoryDevice])
+  function sendMemory(kind,params={}){
+    const reqId=++memoryReqRef.current
+    memoryCtx.current={deviceId:memoryDevice,character:memoryRole,reqId}
+    send(kind,{deviceId:memoryDevice,character:memoryRole,reqId,...params})
+  }
+  useEffect(()=>{
+    if(page===3&&service.memory){
+      setSharePreview(null)
+      sendMemory("facts")
+    }
+  },[page,service,chat,memoryRole,memoryDevice])
   const avatar=<Avatar key={role} onPortrait={setPortrait} modelFile={role==="naiwa"?"avatar.glb":role+".glb"} pet={pet}/>
   const button=<button className="primary" disabled={service.type==="starting"} onClick={()=>{
     if(!online||(!connected&&!running)||confirm("停止服务会断开头显并中断任务，确定继续吗？"))send(online?"stop":"start")
@@ -209,22 +232,27 @@ function App(){
     {page===2&&<section><h3>任务记录 <small>{running} 个执行中</small></h3>{tasks.length?tasks.map(t=>task(t,true)):empty}</section>}
     {page===3&&<section><h3>分角色记忆 <small>{characters[memoryRole]} · {memory.items.length} / 20</small></h3>
     {!service.memory?<p>请先启动本地 Agent 服务。</p>:<>
-     <div className="roster"><div role="group" aria-label="记忆角色">
-      {Object.entries(characters).map(([id,label])=><button key={id} aria-pressed={memoryRole===id} onClick={()=>setMemoryRole(id)}>{label}</button>)}
-     </div></div>
-     <label><input type="checkbox" checked={!!memory.sharing} onChange={e=>send("share",{character:memoryRole,enabled:e.target.checked})}/>普通对话时允许{characters[memoryRole]}读取这些记忆</label>
-     <form onSubmit={e=>{e.preventDefault();if(note.trim()){send("remember",{character:memoryRole,text:note});N("")}}}><input maxLength={200} value={note} onChange={e=>N(e.target.value)} placeholder={`给${characters[memoryRole]}添加一条记忆`}/><button className="primary"><Plus/>记住</button></form>
+     <div className="roster">
+      {devices.length>0?<label>已配对设备<select value={memoryDevice} onChange={e=>{setMemoryDevice(e.target.value);setSharePreview(null);M({items:[]})}}>
+       {devices.map(d=><option key={d.deviceId} value={d.deviceId}>{d.deviceName}（{d.deviceId.slice(0,8)}）</option>)}
+      </select></label>:<p>未配对头显 · 本机分区（不会自动合并到后续配对设备）</p>}
+      <div role="group" aria-label="记忆角色">
+       {Object.entries(characters).map(([id,label])=><button key={id} aria-pressed={memoryRole===id} onClick={()=>{setMemoryRole(id);setSharePreview(null);M({items:[]})}}>{label}</button>)}
+      </div>
+     </div>
+     <label><input type="checkbox" checked={!!memory.sharing} onChange={e=>sendMemory("share",{enabled:e.target.checked})}/>普通对话时允许{characters[memoryRole]}读取该设备的私有记忆与收到的共享摘要</label>
+     <form onSubmit={e=>{e.preventDefault();if(note.trim()){sendMemory("remember",{text:note});N("")}}}><input maxLength={200} value={note} onChange={e=>N(e.target.value)} placeholder={`给${characters[memoryRole]}添加一条记忆`}/><button className="primary"><Plus/>记住</button></form>
      <p>记忆按工作区、已配对设备和角色隔离。仅保留最近 20 条。</p>
      {(memory.records||memory.items.map(x=>({fact:x,source:"legacy",createdAt:"",purpose:"general"}))).map(r=><div className="line fact" key={r.id??r.fact}>
       <div className="cliStage"><b>{r.fact}</b>
        <span>来源：{r.source||"voice"}{r.createdAt?" · "+r.createdAt.slice(0,10):""} · 用途：{r.purpose||"general"}</span></div>
-      <button title="修改" onClick={()=>{const next=prompt("修改记忆",r.fact);if(next&&next.trim()&&next.trim()!==r.fact)send("edit_fact",{character:memoryRole,oldText:r.fact,newText:next.trim()})}}>修改</button>
-      <button title="忘掉" onClick={()=>confirm("忘掉这条记忆？")&&send("forget",{character:memoryRole,text:r.fact})}><Trash2/></button>
+      <button title="修改" onClick={()=>{const next=prompt("修改记忆",r.fact);if(next&&next.trim()&&next.trim()!==r.fact)sendMemory("edit_fact",{oldText:r.fact,newText:next.trim()})}}>修改</button>
+      <button title="忘掉" onClick={()=>confirm("忘掉这条记忆？")&&sendMemory("forget",{text:r.fact})}><Trash2/></button>
      </div>)}</>}
     {service.memory&&<>
      <h3>跨角色明确分享</h3>
      <p>默认仅当前角色可见。分享前先预览脱敏摘要，禁止写入原始对话、照片、密钥或 CLI 原文。</p>
-     <form className="prefs" onSubmit={e=>{e.preventDefault();const target=shareTarget===memoryRole?Object.keys(characters).find(k=>k!==memoryRole):shareTarget;send("share_preview",{character:memoryRole,target,summary:shareText})}}>
+     <form className="prefs" onSubmit={e=>{e.preventDefault();const target=shareTarget===memoryRole?Object.keys(characters).find(k=>k!==memoryRole):shareTarget;sendMemory("share_preview",{target,summary:shareText})}}>
       <label>目标角色<select value={shareTarget===memoryRole?Object.keys(characters).find(k=>k!==memoryRole):shareTarget} onChange={e=>{setShareTarget(e.target.value);setSharePreview(null)}}>
        {Object.entries(characters).filter(([id])=>id!==memoryRole).map(([id,label])=><option key={id} value={id}>{label}</option>)}
       </select></label>
@@ -233,12 +261,12 @@ function App(){
      </form>
      {sharePreview&&<div className={sharePreview.ok?"":"warning"}>
       <p>{sharePreview.ok?`预览（${characters[sharePreview.sourceCharacter]} → ${characters[sharePreview.targetCharacter]}）：${sharePreview.summary}`:sharePreview.blockedReason}</p>
-      {sharePreview.ok&&<button className="primary" onClick={()=>{send("share_confirm",{character:sharePreview.sourceCharacter,target:sharePreview.targetCharacter,summary:sharePreview.summary});setSharePreview(null);setShareText("")}}>确认分享</button>}
+      {sharePreview.ok&&<button className="primary" onClick={()=>{sendMemory("share_confirm",{target:sharePreview.targetCharacter,summary:sharePreview.summary});setSharePreview(null);setShareText("")}}>确认分享</button>}
      </div>}
      {(memory.shares||[]).map(s=><div className="line fact" key={s.id}>
       <div className="cliStage"><b>{characters[s.sourceCharacter]||s.sourceCharacter} → {characters[s.targetCharacter]||s.targetCharacter}</b>
        <span>{s.summary}</span></div>
-      <button onClick={()=>send("share_revoke",{character:memoryRole,shareId:s.id})}>撤销</button>
+      <button onClick={()=>sendMemory("share_revoke",{shareId:s.id})}>撤销</button>
      </div>)}
     </>}</section>}
     {page===4&&<section className={"character "+role}>

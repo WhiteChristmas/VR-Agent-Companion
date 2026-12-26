@@ -296,11 +296,29 @@ class Desktop:
             memory = self.runtime.memory
             raw_char = data.get("character")
             character = raw_char if raw_char in ("naiwa", "whale", "dragon") else "naiwa"
-            dev_id = data.get("deviceId") if isinstance(data.get("deviceId"), str) else ""
+            req_id = data.get("reqId")
+            paired = self.pairing.list_devices() if self.pairing is not None else []
+            paired_ids = {item["deviceId"] for item in paired if isinstance(item.get("deviceId"), str)}
+            local_only = not paired_ids
+            raw_dev = data.get("deviceId")
+            dev_id = raw_dev if isinstance(raw_dev, str) else ""
+            if paired_ids:
+                if not dev_id or dev_id not in paired_ids:
+                    publish(type="warning", message="请先选择有效的已配对设备，未修改记忆。")
+                    return
+            else:
+                dev_id = ""
             if kind == "share_preview":
                 target = str(data.get("target") or "")
                 summary = str(data.get("summary") or "")
-                publish(type="share_preview_result", preview=memory.preview_share(character, target, summary))
+                publish(
+                    type="share_preview_result",
+                    deviceId=dev_id,
+                    character=character,
+                    reqId=req_id,
+                    localOnly=local_only,
+                    preview=memory.preview_share(character, target, summary),
+                )
                 return
             if kind == "share_confirm":
                 target = str(data.get("target") or "")
@@ -313,7 +331,9 @@ class Desktop:
             elif kind == "share_revoke":
                 share_id = data.get("shareId")
                 if isinstance(share_id, int):
-                    memory.revoke_share(share_id, device_id=dev_id)
+                    if not memory.revoke_share(share_id, device_id=dev_id):
+                        publish(type="warning", message="未找到属于当前设备的该条分享记录。")
+                        return
             note = str(data.get("text", "")).strip()
             if kind == "remember" and 1 <= len(note) <= 200:
                 memory.add_fact(note, device_id=dev_id, character_id=character, source="desktop")
@@ -329,7 +349,10 @@ class Desktop:
                 memory.set_sharing(data.get("enabled") is True, device_id=dev_id, character_id=character)
             publish(
                 type="facts",
+                deviceId=dev_id,
                 character=character,
+                reqId=req_id,
+                localOnly=local_only,
                 items=memory.facts(device_id=dev_id, character_id=character),
                 records=memory.fact_records(device_id=dev_id, character_id=character),
                 shares=memory.list_shares(device_id=dev_id),

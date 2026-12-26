@@ -47,16 +47,14 @@ class Memory:
             )
 
     def model_facts(self, *, device_id: str = "", character_id: str = "naiwa") -> list[str]:
+        if not self.sharing(device_id=device_id, character_id=character_id):
+            return []
         with closing(sqlite3.connect(self.path)) as db:
             private = [row[0] for row in db.execute(
                 """SELECT fact FROM facts_v2
                    WHERE scope=? AND device_id=? AND character_id=?
-                     AND NOT EXISTS (
-                       SELECT 1 FROM preferences_v2
-                       WHERE scope=? AND device_id=? AND character_id=? AND share_facts=0
-                     )
                    ORDER BY id DESC LIMIT 20""",
-                (self.scope, device_id, character_id, self.scope, device_id, character_id),
+                (self.scope, device_id, character_id),
             )]
             shared_rows = db.execute(
                 """SELECT source_character, summary FROM shared_summaries_v2

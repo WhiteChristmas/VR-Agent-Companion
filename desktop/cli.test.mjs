@@ -2,7 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {record,display,labels} from "./cli.mjs"
-import {updateClients,offlineTasks,approvalQueue,pairQueue} from "./connections.mjs"
+import {updateClients,offlineTasks,approvalQueue,pairQueue,matchesMemoryContext} from "./connections.mjs"
 
 test("late disconnect preserves the new socket and its tasks at the same IP",()=>{
   const old={peer:"192.0.2.5",connectionId:"old",type:"status"}
@@ -109,6 +109,14 @@ test("same-IP pairing requests are distinct, deduplicated and cleared on stop",(
   assert.deepEqual(pairQueue(pending,{type:"pair_request_end",id:"p1"}),[second])
   assert.deepEqual(pairQueue(pending,{type:"starting"}),[])
   assert.deepEqual(pairQueue(pending,{type:"stopped"}),[])
+})
+
+test("late memory responses from a previous device or character are ignored",()=>{
+  const current={deviceId:"dev-B",character:"dragon",reqId:5}
+  assert.equal(matchesMemoryContext(current,{deviceId:"dev-A",character:"dragon",reqId:5}),false)
+  assert.equal(matchesMemoryContext(current,{deviceId:"dev-B",character:"whale",reqId:5}),false)
+  assert.equal(matchesMemoryContext(current,{deviceId:"dev-B",character:"dragon",reqId:4}),false)
+  assert.equal(matchesMemoryContext(current,{deviceId:"dev-B",character:"dragon",reqId:5}),true)
 })
 
 test("one task ID transitions cleanly across awaiting_approval, running, unknown and final states",()=>{
