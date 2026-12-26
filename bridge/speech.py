@@ -15,6 +15,7 @@ from parselmouth.praat import call
 import sherpa_onnx as sherpa
 from google.genai import types
 from commands import SIGNATURE
+from voice_worker import cosy_reference
 from local_voice import ENGINES, PRESETS, LocalVoice
 
 ROOT = Path(__file__).resolve().parent
@@ -213,6 +214,11 @@ class Speaker:
         preset = self.preset if character == "naiwa" else profile["qwen"]
         started = False
         try:
+            if engine == "cosy":
+                preset = character
+                if character != "naiwa":
+                    # Missing optional assets should not crash the shared warm worker.
+                    await asyncio.to_thread(cosy_reference, character)
             async with aclosing(self.gpu.chunks(engine, text, preset)) as stream:
                 async for chunk in stream:
                     started = True

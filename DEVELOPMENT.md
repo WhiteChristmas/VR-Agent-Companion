@@ -49,6 +49,18 @@ CosyVoice 需 NVIDIA 环境及本地权重。先配置识别模型，再用 `uv 
 
 排查问题时只共享已脱敏的错误类型、版本、相对耗时和最小复现。不要上传工作区路径、CLI 原文、语音样本、数据库或凭据。
 
+### CosyVoice 角色参考音频
+
+在本机 `bridge/models/voices/` 下放置有权使用的 WAV 和对应的 UTF-8 逐字稿，文件名见下表。重启桥接后首次使用某个角色时读取参考音频。不要提交录音、逐字稿或模型缓存。
+
+| 角色 | WAV | 逐字稿 | 没有参考音频时 |
+| --- | --- | --- | --- |
+| 奶蛙 | `reference.wav` | `reference.txt` | 使用项目原有合成口头禅 |
+| 大肥鱼 | `reference-whale.wav` | `reference-whale.txt` | Windows 本地语音与大肥鱼音色参数 |
+| GPT 龙娘 | `reference-dragon.wav` | `reference-dragon.txt` | Windows 本地语音与龙娘音色参数 |
+
+在 `bridge` 目录运行 `uv run --frozen python -m unittest test_character_voices test_local_voice` 可离线复核角色参数和进程通信。实际听感验收需要分别试听三角色的同一句话、口头禅和图片回答，并记录使用的引擎及是否回退。
+
 ## 角色动作能力
 
 新头显在 `start` 和 `character` 中携带 `clips`，模型加载或回退后通过 `avatar_motion` 更新。仅传当前角色 ID 和可播放的动作名称。空数组表示不要发送动作，缺省字段兼容旧客户端。桥接只接收已知动作，忽略与当前角色不符的回报。桌面预览继续使用自身模型。

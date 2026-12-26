@@ -610,7 +610,7 @@ class AgentSession:
             await self.emit("transcript", role="agent", text=answer)
             # Keep spoken descriptions on the PC, even with cloud TTS configured.
             try:
-                async with aclosing(synthesize_ahead(self.speaker, answer, True)) as stream:
+                async with aclosing(synthesize_ahead(self.speaker, answer, True, character=self.character)) as stream:
                     async for pcm in stream:
                         await self.mood("speaking")
                         await play_reply(pcm, self.ws.send)

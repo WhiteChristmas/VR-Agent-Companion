@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 from contextlib import aclosing, asynccontextmanager, nullcontext
 from types import SimpleNamespace
@@ -45,6 +46,17 @@ class VoicePipeTests(unittest.IsolatedAsyncioTestCase):
         self.gpu.configure("windows")
         await asyncio.gather(*self.gpu.pending)
         self.proc.kill.assert_called_once()
+
+    async def test_cosy_worker_receives_role_instead_of_qwen_preset(self):
+        self.gpu.resident = True
+        speaker = Speaker(None)
+        speaker.provider, speaker.gpu = "cosy", self.gpu
+        with patch("speech.cosy_reference"):
+            for role in ("naiwa", "dragon", "whale", "naiwa"):
+                self.pipe.feed_data(frame(2) + b"ab" + frame(0) + frame(1))
+                self.assertEqual(b"ab", await speaker.synthesize("fixture", character=role))
+                payload = json.loads(self.proc.stdin.write.call_args.args[0])
+                self.assertEqual(role, payload["preset"])
 
     async def test_multiple_chunks_and_memory_measurement(self):
         self.pipe.feed_data(frame(2)+b"ab"+frame(4)+b"cdef"+frame(0)+frame(123))

@@ -8,6 +8,38 @@ ROOT = Path(__file__).resolve().parent / "models" / "voices"
 SIGNATURE = ROOT.parents[2] / "app/src/main/assets/naiwa-gaga.wav"
 
 
+def cosy_reference(role):
+    # Fixed paths only. A missing optional pair must never inherit Naiwa's voice.
+    if role not in ("naiwa", "whale", "dragon"):
+        raise ValueError("Unknown reference role")
+    ref = ROOT / ("reference.wav" if role == "naiwa" else f"reference-{role}.wav")
+    if role == "naiwa" and not ref.is_file():
+        return SIGNATURE, "嘎嘎滴辣虾！"
+    if not ref.is_file():
+        raise FileNotFoundError("Missing character reference")
+    transcript = ref.with_suffix(".txt").read_text(encoding="utf-8-sig").strip()
+    if not transcript:
+        raise ValueError("Missing reference transcript")
+    return ref, transcript
+
+
+def cosy_generator(model):
+    loaded = set()
+    initial_hop = model.model.token_hop_len
+
+    def generate(text, role):
+        if role not in loaded:
+            ref, transcript = cosy_reference(role)
+            model.add_zero_shot_spk("You are a helpful assistant.<|endofprompt|>" + transcript,
+                                    str(ref), role)
+            loaded.add(role)
+        model.model.token_hop_len = initial_hop
+        for item in model.inference_zero_shot(text, "", "", zero_shot_spk_id=role, stream=True):
+            yield item["tts_speech"].flatten().cpu().float().numpy(), model.sample_rate
+
+    return generate
+
+
 def load(engine):
     import torch
     if not torch.cuda.is_available():
@@ -30,25 +62,7 @@ def load(engine):
                         str(ROOT / "CosyVoice/third_party/Matcha-TTS")]
         from cosyvoice.cli.cosyvoice import CosyVoice3
         model = CosyVoice3(str(ROOT / "FunAudioLLM"), fp16=True)
-        # Custom reference audio and transcript stay in the ignored local model directory.
-        ref = ROOT / "reference.wav"
-        transcript = "嘎嘎滴辣虾！"
-        if ref.is_file():
-            transcript = ref.with_suffix(".txt").read_text(encoding="utf-8-sig").strip()
-            if not transcript:
-                raise ValueError("Missing reference transcript")
-        else:
-            ref = SIGNATURE
-        model.add_zero_shot_spk("You are a helpful assistant.<|endofprompt|>" + transcript,
-                                str(ref), "character")
-        initial_hop = model.model.token_hop_len
-
-        def generate(text, preset):
-            # Upstream increases the chunk size in place during streaming.
-            model.model.token_hop_len = initial_hop
-            for item in model.inference_zero_shot(
-                    text, "", "", zero_shot_spk_id="character", stream=True):
-                yield item["tts_speech"].flatten().cpu().float().numpy(), model.sample_rate
+        generate = cosy_generator(model)
     else:
         raise ValueError("Unknown engine")
     return generate

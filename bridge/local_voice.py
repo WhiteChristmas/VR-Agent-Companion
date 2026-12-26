@@ -50,7 +50,7 @@ class LocalVoice:
                     await self._stop()
             return
         try:
-            async for _ in self._frames("cosy", "你好。", "vivian"):
+            async for _ in self._frames("cosy", "你好。", "naiwa"):
                 pass
         except Exception as exc:
             print(f"CosyVoice warmup failed ({type(exc).__name__})", flush=True)
@@ -102,7 +102,9 @@ class LocalVoice:
         self.engine = engine
         return self.process
 
-    def chunks(self, engine, text, preset="vivian"):
+    def chunks(self, engine, text, preset=None):
+        if preset is None:
+            preset = "naiwa" if engine == "cosy" else "vivian"
         if engine == "cosy" and self.resident:
             return self._buffered(text, preset)
         return self._frames(engine, text, preset)
@@ -136,7 +138,8 @@ class LocalVoice:
                 task.add_done_callback(lambda _: deadline.cancel())
 
     async def _frames(self, engine, text, preset, started=None):
-        if engine not in ENGINES or preset not in PRESETS or not 0 < len(text) <= 500:
+        valid = ("naiwa", "whale", "dragon") if engine == "cosy" else PRESETS
+        if engine not in ENGINES or preset not in valid or not 0 < len(text) <= 500:
             raise ValueError("Invalid synthesis request")
         async with self.lock:
             self.peak_mib = None
