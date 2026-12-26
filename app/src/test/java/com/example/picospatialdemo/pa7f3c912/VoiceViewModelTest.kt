@@ -178,6 +178,43 @@ class VoiceViewModelTest {
     }
 
     @Test
+    fun rejectedDraftSurvivesReconnectUntilManualRetry() = runTest {
+        runCurrent()
+        fakeRepo.emit(VoiceBridgeEvent.Status(ConnectionPhase.CONNECTED, "ready"))
+        runCurrent()
+        fakeRepo.acceptText = false
+        viewModel.onEvent(Event.DraftTextChanged("  检查项目  "))
+        viewModel.onEvent(Event.SendTextClicked)
+        assertEquals("  检查项目  ", viewModel.uiState.value.draftText)
+        assertTrue(viewModel.uiState.value.draftSendFailed)
+        fakeRepo.acceptText = true
+        fakeRepo.emit(VoiceBridgeEvent.Status(ConnectionPhase.ERROR, "lost"))
+        fakeRepo.emit(VoiceBridgeEvent.Status(ConnectionPhase.CONNECTED, "ready"))
+        runCurrent()
+        assertNull(fakeRepo.sentText)
+        assertTrue(viewModel.uiState.value.draftSendFailed)
+        viewModel.onEvent(Event.SendTextClicked)
+        assertEquals("检查项目", fakeRepo.sentText)
+        assertEquals("", viewModel.uiState.value.draftText)
+        assertFalse(viewModel.uiState.value.draftSendFailed)
+    }
+
+    @Test
+    fun editingRejectedDraftClearsFailureWithoutSending() = runTest {
+        runCurrent()
+        fakeRepo.emit(VoiceBridgeEvent.Status(ConnectionPhase.CONNECTED, "ready"))
+        runCurrent()
+        fakeRepo.acceptText = false
+        viewModel.onEvent(Event.DraftTextChanged("原文"))
+        viewModel.onEvent(Event.SendTextClicked)
+        assertTrue(viewModel.uiState.value.draftSendFailed)
+        viewModel.onEvent(Event.DraftTextChanged("改写"))
+        assertFalse(viewModel.uiState.value.draftSendFailed)
+        assertEquals("改写", viewModel.uiState.value.draftText)
+        assertNull(fakeRepo.sentText)
+    }
+
+    @Test
     fun establishedSessionRetriesLongerAndStopsAfterSevenAttempts() = runTest {
         runCurrent()
         viewModel.onEvent(Event.ConnectClicked)
@@ -707,7 +744,11 @@ private class FakeVoiceAgentRepository : VoiceAgentRepository {
         lastMuted = muted
     }
 
-    override fun sendText(text: String) { sentText = text }
+    var acceptText = true
+    override fun sendText(text: String): Boolean {
+        if (acceptText) sentText = text
+        return acceptText
+    }
 
     override fun release() = Unit
 }

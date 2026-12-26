@@ -189,7 +189,7 @@ class VoiceViewModel(
             }
 
             is Event.DraftTextChanged -> {
-                _uiState.update { it.copy(draftText = event.value) }
+                _uiState.update { it.copy(draftText = event.value, draftSendFailed = false) }
             }
 
             Event.PlaySignature -> {
@@ -202,8 +202,11 @@ class VoiceViewModel(
             Event.SendTextClicked -> {
                 val text = _uiState.value.draftText.trim()
                 if (text.isNotEmpty() && _uiState.value.phase == ConnectionPhase.CONNECTED) {
-                    _uiState.update { it.copy(draftText = "") }
-                    repository.sendText(text)
+                    val queued = repository.sendText(text)
+                    _uiState.update {
+                        if (queued) it.copy(draftText = "", draftSendFailed = false)
+                        else it.copy(draftSendFailed = true)
+                    }
                 }
             }
 

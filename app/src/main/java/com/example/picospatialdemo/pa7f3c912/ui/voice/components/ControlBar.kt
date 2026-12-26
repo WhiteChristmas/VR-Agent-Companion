@@ -14,6 +14,7 @@ import com.example.picospatialdemo.pa7f3c912.domain.model.ConnectionPhase
 import com.example.picospatialdemo.pa7f3c912.ui.voice.Event
 import com.example.picospatialdemo.pa7f3c912.ui.voice.VoiceUiState
 import com.pico.spatial.ui.design.Button
+import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.design.TextField
 
@@ -34,10 +35,13 @@ fun ControlBar(state: VoiceUiState, onEvent: (Event) -> Unit) {
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { if (canSend) onEvent(Event.SendTextClicked) }),
         )
+        if (state.draftSendFailed) {
+            Text("未发出", color = PicoTheme.colorScheme.error, style = PicoTheme.typography.labelMedium)
+        }
         Button(
             onClick = { onEvent(Event.SendTextClicked) },
             enabled = canSend,
             leadingIcon = { VoiceIcon(Glyph.Send) },
-        ) { Text("发送") }
+        ) { Text(if (state.draftSendFailed) "重试" else "发送") }
     }
 }

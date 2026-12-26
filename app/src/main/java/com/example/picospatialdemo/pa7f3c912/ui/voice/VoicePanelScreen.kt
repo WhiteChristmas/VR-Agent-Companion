@@ -192,8 +192,8 @@ fun VoicePanelScreen(
                 tab = 4
             }
             ControlBar(state) { event ->
-                if (event == Event.SendTextClicked && state.phase == ConnectionPhase.CONNECTED) tab = 0
                 dispatch(event)
+                if (event == Event.SendTextClicked && viewModel.uiState.value.draftText.isEmpty()) tab = 0
             }
         }
     }

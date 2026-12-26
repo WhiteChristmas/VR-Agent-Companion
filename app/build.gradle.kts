@@ -12,8 +12,8 @@ android {
         applicationId = "com.example.picospatialdemo.pa7f3c912"
         minSdk = 35
         targetSdk = 35
-        versionCode = 29
-        versionName = "5.0.9"
+        versionCode = 30
+        versionName = "5.0.10"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters.add("arm64-v8a") }

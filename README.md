@@ -265,6 +265,8 @@ The bundled `naiwa.glb` is a procedural fallback based on the supplied reference
 
 ## Connecting on Windows
 
+**5.0.10** keeps the original headset draft and shows “未发出” if the socket rejects the message. Reconnect and press “重试” to send it manually. The app clears the draft when the local socket queues the message, which does not confirm PC delivery. Tested with simulated send failures and reconnections, without a physical headset.
+
 **5.0.9** sets a six-second read timeout while waiting for the WebSocket handshake. A port that accepts TCP and stays silent now triggers the existing retry schedule. The timeout does not limit idle time after the upgrade. Tested against a silent local TCP listener and virtual-clock retry tests, without a headset or physical Wi-Fi outage.
 After configuring `bridge/.env`, double-click `start-vr-agent.cmd` on a trusted private network and keep the window open. Check that the address in the headset settings matches the address printed in the console. Close the window to stop the bridge. The bridge exposes PC tools to clients that can reach its port. Do not expose it on public networks.
 

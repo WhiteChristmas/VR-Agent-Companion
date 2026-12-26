@@ -16,7 +16,8 @@ interface VoiceAgentRepository {
 
     fun setMuted(muted: Boolean)
 
-    fun sendText(text: String)
+    /** True when queued locally. This does not confirm delivery to the PC. */
+    fun sendText(text: String): Boolean
     fun clearConsoleHistory() = Unit
 
     fun requestConsole(id: String, mode: String, version: Long, cancel: Boolean): Boolean = false

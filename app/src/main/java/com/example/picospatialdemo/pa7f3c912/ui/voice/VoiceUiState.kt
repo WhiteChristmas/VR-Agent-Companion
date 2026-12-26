@@ -37,6 +37,7 @@ data class VoiceUiState(
     val isMuted: Boolean = false,
     val hasMicPermission: Boolean = false,
     val draftText: String = "",
+    val draftSendFailed: Boolean = false,
     val liveSubtitle: String = "",
     val isPanelOpen: Boolean = false,
     val transcripts: List<TranscriptMessage> = emptyList(),

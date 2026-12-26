@@ -167,10 +167,10 @@ class BridgeVoiceRepository(
 
     override fun clearConsoleHistory() = recovery.clearConsoles()
 
-    override fun sendText(text: String) {
+    override fun sendText(text: String): Boolean {
         val trimmed = text.trim()
-        if (trimmed.isEmpty()) return
-        webSocket?.send(JSONObject().put("type", "text").put("text", trimmed).toString())
+        if (trimmed.isEmpty()) return false
+        return webSocket?.send(JSONObject().put("type", "text").put("text", trimmed).toString()) == true
     }
 
     override fun release() {
