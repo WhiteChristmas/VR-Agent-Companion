@@ -259,11 +259,29 @@ class Desktop:
                     elif self.runtime.brain:
                         self.runtime.brain.model = value.strip()
             self.listening(self.runtime)
-        elif kind in ("facts", "remember", "forget", "edit_fact", "share"):
+        elif kind in ("facts", "remember", "forget", "edit_fact", "share",
+                      "share_preview", "share_confirm", "share_revoke"):
             memory = self.runtime.memory
             raw_char = data.get("character")
             character = raw_char if raw_char in ("naiwa", "whale", "dragon") else "naiwa"
             dev_id = data.get("deviceId") if isinstance(data.get("deviceId"), str) else ""
+            if kind == "share_preview":
+                target = str(data.get("target") or "")
+                summary = str(data.get("summary") or "")
+                publish(type="share_preview_result", preview=memory.preview_share(character, target, summary))
+                return
+            if kind == "share_confirm":
+                target = str(data.get("target") or "")
+                summary = str(data.get("summary") or "")
+                try:
+                    memory.confirm_share(character, target, summary, device_id=dev_id)
+                except ValueError as exc:
+                    publish(type="warning", message=str(exc))
+                    return
+            elif kind == "share_revoke":
+                share_id = data.get("shareId")
+                if isinstance(share_id, int):
+                    memory.revoke_share(share_id, device_id=dev_id)
             note = str(data.get("text", "")).strip()
             if kind == "remember" and 1 <= len(note) <= 200:
                 memory.add_fact(note, device_id=dev_id, character_id=character, source="desktop")
@@ -282,6 +300,7 @@ class Desktop:
                 character=character,
                 items=memory.facts(device_id=dev_id, character_id=character),
                 records=memory.fact_records(device_id=dev_id, character_id=character),
+                shares=memory.list_shares(device_id=dev_id),
                 sharing=memory.sharing(device_id=dev_id, character_id=character),
             )
 

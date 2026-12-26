@@ -55,6 +55,16 @@ def ensure_v2_schema(db: sqlite3.Connection) -> None:
         reminder TEXT,
         PRIMARY KEY(scope, device_id, character_id)
     )""")
+    db.execute("""CREATE TABLE IF NOT EXISTS shared_summaries_v2(
+        id INTEGER PRIMARY KEY,
+        scope TEXT NOT NULL,
+        device_id TEXT NOT NULL DEFAULT '',
+        source_character TEXT NOT NULL,
+        target_character TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        revoked_at TEXT
+    )""")
 
 
 def _table_exists(db: sqlite3.Connection, name: str) -> bool:

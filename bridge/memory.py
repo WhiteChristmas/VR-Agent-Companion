@@ -7,6 +7,7 @@ from pathlib import Path
 import sqlite3
 
 from memory_migration import ensure_v2_schema
+from memory_share import CHARACTER_LABELS, build_share_preview
 
 CHARACTER_PREFIXES = (
     "小奶蛙", "奶蛙", "奶哇", "奶娃",
@@ -47,7 +48,7 @@ class Memory:
 
     def model_facts(self, *, device_id: str = "", character_id: str = "naiwa") -> list[str]:
         with closing(sqlite3.connect(self.path)) as db:
-            return [row[0] for row in db.execute(
+            private = [row[0] for row in db.execute(
                 """SELECT fact FROM facts_v2
                    WHERE scope=? AND device_id=? AND character_id=?
                      AND NOT EXISTS (
@@ -57,6 +58,94 @@ class Memory:
                    ORDER BY id DESC LIMIT 20""",
                 (self.scope, device_id, character_id, self.scope, device_id, character_id),
             )]
+            shared_rows = db.execute(
+                """SELECT source_character, summary FROM shared_summaries_v2
+                   WHERE scope=? AND device_id=? AND target_character=? AND revoked_at IS NULL
+                   ORDER BY id DESC LIMIT 10""",
+                (self.scope, device_id, character_id),
+            ).fetchall()
+        shared = [
+            f"[来自{CHARACTER_LABELS.get(src, src)}的共享摘要] {summary}"
+            for src, summary in shared_rows
+        ]
+        return private + shared
+
+    def preview_share(self, source_character: str, target_character: str, raw_summary: str) -> dict:
+        return build_share_preview(source_character, target_character, raw_summary)
+
+    def confirm_share(
+        self,
+        source_character: str,
+        target_character: str,
+        raw_summary: str,
+        *,
+        device_id: str = "",
+    ) -> dict:
+        preview = build_share_preview(source_character, target_character, raw_summary)
+        if not preview["ok"]:
+            raise ValueError(preview["blockedReason"])
+        stamp = _utc_now()
+        with closing(sqlite3.connect(self.path)) as db, db:
+            cur = db.execute(
+                """INSERT INTO shared_summaries_v2(
+                       scope, device_id, source_character, target_character, summary, created_at, revoked_at
+                   ) VALUES(?, ?, ?, ?, ?, ?, NULL)""",
+                (self.scope, device_id, source_character, target_character, preview["summary"], stamp),
+            )
+            share_id = cur.lastrowid
+        return {
+            "id": share_id,
+            "sourceCharacter": source_character,
+            "targetCharacter": target_character,
+            "summary": preview["summary"],
+            "createdAt": stamp,
+            "revokedAt": None,
+        }
+
+    def list_shares(
+        self,
+        *,
+        device_id: str = "",
+        target_character: str | None = None,
+        source_character: str | None = None,
+        include_revoked: bool = False,
+    ) -> list[dict]:
+        clauses = ["scope=?", "device_id=?"]
+        params: list[object] = [self.scope, device_id]
+        if target_character:
+            clauses.append("target_character=?")
+            params.append(target_character)
+        if source_character:
+            clauses.append("source_character=?")
+            params.append(source_character)
+        if not include_revoked:
+            clauses.append("revoked_at IS NULL")
+        sql = (
+            "SELECT id, source_character, target_character, summary, created_at, revoked_at "
+            f"FROM shared_summaries_v2 WHERE {' AND '.join(clauses)} ORDER BY id DESC LIMIT 30"
+        )
+        with closing(sqlite3.connect(self.path)) as db:
+            rows = db.execute(sql, params).fetchall()
+        return [
+            {
+                "id": r[0],
+                "sourceCharacter": r[1],
+                "targetCharacter": r[2],
+                "summary": r[3],
+                "createdAt": r[4],
+                "revokedAt": r[5],
+            }
+            for r in rows
+        ]
+
+    def revoke_share(self, share_id: int, *, device_id: str = "") -> bool:
+        with closing(sqlite3.connect(self.path)) as db, db:
+            res = db.execute(
+                """UPDATE shared_summaries_v2 SET revoked_at=?
+                   WHERE id=? AND scope=? AND device_id=? AND revoked_at IS NULL""",
+                (_utc_now(), int(share_id), self.scope, device_id),
+            )
+            return res.rowcount > 0
 
     def take_reminder(self, *, device_id: str = "", character_id: str = "naiwa") -> str | None:
         with closing(sqlite3.connect(self.path)) as db, db:

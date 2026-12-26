@@ -135,6 +135,7 @@ function App(){
         case "cli":
         case "tool":T(old=>record(old,e,time));break
         case "facts":M(e);break
+        case "share_preview_result":setSharePreview(e.preview||null);break
         case "warning":W(e.message);log(e.message);break
         case "autorun":A(e.enabled);break
         case "compact":B(e.enabled);break
@@ -145,6 +146,9 @@ function App(){
     return ()=>window.chrome.webview.removeEventListener("message",receive)
   },[])
   const [memoryRole,setMemoryRole]=useState("naiwa")
+  const [shareTarget,setShareTarget]=useState("whale")
+  const [shareText,setShareText]=useState("")
+  const [sharePreview,setSharePreview]=useState(null)
   useEffect(()=>{if(page===3&&service.memory)send("facts",{character:memoryRole})},[page,service,chat,memoryRole])
   const avatar=<Avatar key={role} onPortrait={setPortrait} modelFile={role==="naiwa"?"avatar.glb":role+".glb"} pet={pet}/>
   const button=<button className="primary" disabled={service.type==="starting"} onClick={()=>{
@@ -208,7 +212,27 @@ function App(){
        <span>来源：{r.source||"voice"}{r.createdAt?" · "+r.createdAt.slice(0,10):""} · 用途：{r.purpose||"general"}</span></div>
       <button title="修改" onClick={()=>{const next=prompt("修改记忆",r.fact);if(next&&next.trim()&&next.trim()!==r.fact)send("edit_fact",{character:memoryRole,oldText:r.fact,newText:next.trim()})}}>修改</button>
       <button title="忘掉" onClick={()=>confirm("忘掉这条记忆？")&&send("forget",{character:memoryRole,text:r.fact})}><Trash2/></button>
-     </div>)}</>}</section>}
+     </div>)}</>}
+    {service.memory&&<>
+     <h3>跨角色明确分享</h3>
+     <p>默认仅当前角色可见。分享前先预览脱敏摘要，禁止写入原始对话、照片、密钥或 CLI 原文。</p>
+     <form className="prefs" onSubmit={e=>{e.preventDefault();const target=shareTarget===memoryRole?Object.keys(characters).find(k=>k!==memoryRole):shareTarget;send("share_preview",{character:memoryRole,target,summary:shareText})}}>
+      <label>目标角色<select value={shareTarget===memoryRole?Object.keys(characters).find(k=>k!==memoryRole):shareTarget} onChange={e=>{setShareTarget(e.target.value);setSharePreview(null)}}>
+       {Object.entries(characters).filter(([id])=>id!==memoryRole).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+      </select></label>
+      <label>摘要内容<input maxLength={240} value={shareText} onChange={e=>{setShareText(e.target.value);setSharePreview(null)}} placeholder="例如：已修复配对超时并完成本地测试"/></label>
+      <button type="submit">预览分享</button>
+     </form>
+     {sharePreview&&<div className={sharePreview.ok?"":"warning"}>
+      <p>{sharePreview.ok?`预览（${characters[sharePreview.sourceCharacter]} → ${characters[sharePreview.targetCharacter]}）：${sharePreview.summary}`:sharePreview.blockedReason}</p>
+      {sharePreview.ok&&<button className="primary" onClick={()=>{send("share_confirm",{character:sharePreview.sourceCharacter,target:sharePreview.targetCharacter,summary:sharePreview.summary});setSharePreview(null);setShareText("")}}>确认分享</button>}
+     </div>}
+     {(memory.shares||[]).map(s=><div className="line fact" key={s.id}>
+      <div className="cliStage"><b>{characters[s.sourceCharacter]||s.sourceCharacter} → {characters[s.targetCharacter]||s.targetCharacter}</b>
+       <span>{s.summary}</span></div>
+      <button onClick={()=>send("share_revoke",{character:memoryRole,shareId:s.id})}>撤销</button>
+     </div>)}
+    </>}</section>}
     {page===4&&<section className={"character "+role}>
       <div className="roster"><div role="group" aria-label="预览角色">
         {Object.entries(characters).map(([id,label])=><button key={id} aria-pressed={role===id} onClick={()=>selectRole(id)}>{label}</button>)}
