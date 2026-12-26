@@ -43,6 +43,20 @@ CosyVoice 需 NVIDIA 环境及本地权重。先配置识别模型，再用 `uv 
 
 原版角色可用 `uv run --project bridge python tools/animate_naiwa.py whale` 和同命令的 `dragon` 参数重建。非公开人物资源见[资源说明](ASSETS.md)。本地验收使用头显同名角色，在桌面逐个切换，放大检查脸部、衣摆和袜子有无错色，观察待机与挥手时袖口、手指和头发是否拉伸。对静态模型只检查画面、字幕和角色回应。检查完记录是否在真机验证过。
 
+### 头显播放计时
+
+头显收到 `audio_turn` 时开始计时。同一连接、同一 `turn_id` 最多发一次 `playback_ack`。当 `source=audio_track` 时，以下三个值都是相对轮次标记的累计毫秒数。
+
+| 字段 | 采集时刻 |
+| --- | --- |
+| `receive_ms` | 收到首个 PCM 包 |
+| `write_ms` | AudioTrack 成功写入包含首个有效采样的片段 |
+| `play_delay_ms` | 首次观察到音轨播放位置经过该采样 |
+
+只统计成功写入的单声道 PCM16 帧。预填静音计入位置，淡入处理后绝对值大于 180 的第一个采样作为起点。这个阈值可能受噪声影响。发现起点后约每 10 ms 查询播放位置，主线程繁忙时可能晚报。首包后超过 30 秒停止确认。打断、清空、连接替换或全程静音时不要用零值补样。
+
+桌面进程事件只把 `playback` 加入阶段合计。`receiveMs` 和 `writeMs` 用来拆分等待时间。无来源的旧回执标为 `audioSource=legacy`，只能反映首包到达。阶段合计是估算值，不能替代用户说完到扬声器出声的实测。回归用例见 [PlaybackProbeTest](app/src/test/java/com/example/picospatialdemo/pa7f3c912/PlaybackProbeTest.kt) 和 [test_voice_bench.py](bridge/test_voice_bench.py)。
+
 ## 接口与数据边界
 
 头显通过 WebSocket 发出 start、text、mute、character、cli_read 等消息。音频走二进制帧。PC 向头显返回 status、pet、transcript、tool 和按需 cli 事件。Windows 确认仅通过桌面子进程私有管道传回，不从头显接收审批决定。变更接口时同时检查当前和上一版客户端可否处理缺失字段，先补模拟事件测试。

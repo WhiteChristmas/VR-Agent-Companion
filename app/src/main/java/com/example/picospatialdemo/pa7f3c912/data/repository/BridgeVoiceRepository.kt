@@ -40,7 +40,7 @@ internal class AudioTurnGuard {
     private var firstChunkAcked: Boolean = true
 
     @Synchronized fun onTurnStart(turnId: Long, nowNs: Long) {
-        if (turnId <= blockedUpToTurn) return
+        if (turnId <= blockedUpToTurn || turnId <= currentTurnId) return
         currentTurnId = turnId
         turnStartNs = nowNs
         firstChunkAcked = false
@@ -50,6 +50,9 @@ internal class AudioTurnGuard {
         if (turnId >= blockedUpToTurn) blockedUpToTurn = turnId
         if (currentTurnId <= blockedUpToTurn) firstChunkAcked = true
     }
+
+    @Synchronized fun isCurrent(id: Long): Boolean =
+        id == currentTurnId && id > blockedUpToTurn && id > 0
 
     @Synchronized fun reset() {
         currentTurnId = 0L
@@ -96,6 +99,9 @@ internal class ConnectionAudioRouter<T : Any> {
 
     @Synchronized fun isActive(connection: T): Boolean = activeConnection === connection
 
+    @Synchronized fun isCurrent(connection: T, turnId: Long): Boolean =
+        activeConnection === connection && activeGuard.isCurrent(turnId)
+
     @Synchronized fun onTurnStart(connection: T, turnId: Long, nowNs: Long): Boolean {
         if (activeConnection !== connection) return false
         activeGuard.onTurnStart(turnId, nowNs)
@@ -104,12 +110,13 @@ internal class ConnectionAudioRouter<T : Any> {
 
     @Synchronized fun onInterrupt(connection: T, turnId: Long): Boolean {
         if (activeConnection !== connection) return false
+        if (turnId > 0 && turnId < activeGuard.currentTurnId) return false
         activeGuard.onInterrupt(turnId)
         return true
     }
 
     /**
-     * Returns `Pair(turnId, delayMs)` to play and ack the first chunk,
+     * Returns `Pair(turnId, delayMs)` to start tracking the first chunk,
      * `null` to play a subsequent chunk, or `Pair(-1L, -1L)` to drop stale/foreign audio.
      */
     @Synchronized fun onAudioChunk(connection: T, nowNs: Long): Pair<Long, Long>? {
@@ -217,17 +224,25 @@ class BridgeVoiceRepository(
                     }
 
                     override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-                        val ack = audioRouter.onAudioChunk(webSocket, System.nanoTime())
-                        if (ack != null && ack.first == -1L) return
-                        audioEngine.playPcmChunk(bytes.toByteArray())
-                        if (ack != null && ack.second >= 0L) {
-                            webSocket.send(
-                                JSONObject()
-                                    .put("type", "playback_ack")
-                                    .put("turn_id", ack.first)
-                                    .put("play_delay_ms", ack.second)
-                                    .toString(),
-                            )
+                        val receivedNs = System.nanoTime()
+                        val first = audioRouter.onAudioChunk(webSocket, receivedNs)
+                        if (first == null) {
+                            audioEngine.playPcmChunk(bytes.toByteArray(), receivedNs)
+                        } else if (first.first > 0L) {
+                            val (turnId, receiveMs) = first
+                            audioEngine.playPcmChunk(bytes.toByteArray(), receivedNs) { timing ->
+                                if (audioRouter.isCurrent(webSocket, turnId)) {
+                                    webSocket.send(
+                                        JSONObject().put("type", "playback_ack")
+                                            .put("turn_id", turnId)
+                                            .put("source", "audio_track")
+                                            .put("receive_ms", receiveMs)
+                                            .put("write_ms", receiveMs + timing.writeMs)
+                                            .put("play_delay_ms", receiveMs + timing.playbackMs)
+                                            .toString(),
+                                    )
+                                }
+                            }
                         }
                     }
 

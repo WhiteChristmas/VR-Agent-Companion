@@ -6,6 +6,8 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.os.Handler
+import android.os.Looper
 import android.media.audiofx.AcousticEchoCanceler
 import kotlin.concurrent.thread
 import kotlin.math.PI
@@ -30,6 +32,17 @@ class VoiceAudioEngine {
     private var audioRecord: AudioRecord? = null
     private var echoCanceler: AcousticEchoCanceler? = null
     private val envelope = SpeechEnvelope()
+    private val probe = PlaybackProbe()
+    private val handler by lazy { Handler(Looper.getMainLooper()) }
+    private val checkHead = object : Runnable {
+        override fun run() {
+            synchronized(probe) {
+                val track = audioTrack ?: return
+                val head = runCatching { track.playbackHeadPosition }.getOrNull() ?: return
+                if (probe.poll(head, System.nanoTime())) handler.postDelayed(this, 10L)
+            }
+        }
+    }
 
     fun speechLevel(): Float {
         val track = audioTrack ?: return 0f
@@ -167,10 +180,15 @@ class VoiceAudioEngine {
         }
     }
 
-    fun playPcmChunk(pcm24kMono: ByteArray) {
+    internal fun playPcmChunk(
+        pcm24kMono: ByteArray,
+        receivedNs: Long,
+        onStart: ((PlaybackStart) -> Unit)? = null,
+    ) {
         if (pcm24kMono.isEmpty()) return
         synchronized(playbackLock) {
             val track = audioTrack ?: return
+            if (onStart != null) probe.begin(receivedNs, onStart)
             val aligned = alignPcm16Locked(pcm24kMono)
             if (aligned.isEmpty()) return
 
@@ -202,6 +220,10 @@ class VoiceAudioEngine {
         while (offset < bytes.size) {
             val written = write(bytes, offset, minOf(960, bytes.size - offset), AudioTrack.WRITE_BLOCKING)
             if (written <= 0) return false
+            if (probe.written(bytes, offset, written, System.nanoTime())) {
+                handler.removeCallbacks(checkHead)
+                handler.post(checkHead)
+            }
             envelope.append(bytes, offset, written)
             offset += written
         }
@@ -256,6 +278,8 @@ class VoiceAudioEngine {
     }
 
     private fun fadeOutAndFlushLocked(track: AudioTrack) {
+        probe.reset()
+        handler.removeCallbacks(checkHead)
         runCatching {
             if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
                 track.setVolume(0f)

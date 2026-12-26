@@ -53,7 +53,7 @@ class ObservedSocket:
         self.cert_fingerprint = ""
 
     def timing(self, asr, thinking, synthesis, *, endpoint=None, first_sentence=None,
-               send=None, playback=None, turn_id=None):
+               send=None, playback=None, turn_id=None, receive_ms=None, write_ms=None):
         stages = (endpoint, asr, thinking, synthesis, send, playback)
         total = sum(v for v in stages if v is not None)
         extra = {}
@@ -65,6 +65,10 @@ class ObservedSocket:
             extra["send"] = send
         if playback is not None:
             extra["playback"] = playback
+            extra["audioSource"] = "legacy"
+            if receive_ms is not None and write_ms is not None:
+                # These are cumulative offsets within playback, not additional stages.
+                extra.update(audioSource="audio_track", receiveMs=receive_ms, writeMs=write_ms)
         if turn_id is not None:
             extra["turnId"] = turn_id
         publish(type="timing", asr=asr, thinking=thinking, synthesis=synthesis,

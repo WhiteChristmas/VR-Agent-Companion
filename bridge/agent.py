@@ -314,9 +314,17 @@ class AgentSession:
     async def _handle_playback_ack(self, data):
         turn_id = data.get("turn_id")
         delay = data.get("play_delay_ms")
-        if not isinstance(turn_id, int) or isinstance(delay, bool) or not isinstance(delay, (int, float)):
+        if type(turn_id) is not int or type(delay) not in (int, float):
             return
         if not 0 <= delay <= 30000:
+            return
+        offsets = {}
+        if data.get("source") == "audio_track":
+            receive, write = data.get("receive_ms"), data.get("write_ms")
+            if type(receive) is not int or type(write) is not int or not 0 <= receive <= write <= delay:
+                return
+            offsets = {"receive_ms": receive, "write_ms": write}
+        elif "source" in data:
             return
         record = self.pending_timings.pop(turn_id, None)
         if record is None or not hasattr(type(self.ws), "timing"):
@@ -330,6 +338,7 @@ class AgentSession:
                 first_sentence=record["first_sentence"],
                 send=record["send"],
                 playback=round(delay),
+                **offsets,
                 turn_id=turn_id,
             )
         except TypeError:
