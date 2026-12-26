@@ -289,9 +289,22 @@ class BridgeVoiceRepository(
 
     @Volatile private var character = "naiwa"
 
+    @Volatile private var readyForMotion = false
+    @Volatile private var motionClips: Set<String> = emptySet()
+
+    override fun reportMotion(id: String, clips: Set<String>) {
+        if (character != id || motionClips == clips) return
+        motionClips = clips.toSet()
+        if (!readyForMotion) return
+        webSocket?.send(JSONObject().put("type", "avatar_motion").put("id", id)
+            .put("clips", JSONArray(motionClips)).toString())
+    }
+
     override fun changeRole(id: String) {
+        if (character != id) motionClips = emptySet()
         character = id
-        webSocket?.send(JSONObject().put("type", "character").put("id", id).toString())
+        if (!readyForMotion) return
+        webSocket?.send(JSONObject().put("type", "character").put("id", id).put("clips", JSONArray(motionClips)).toString())
     }
 
     override fun restOpportunity() {
@@ -304,6 +317,7 @@ class BridgeVoiceRepository(
             .put("type", "start")
             .put("thinking_level", "low")
             .put("character", character)
+            .put("clips", JSONArray(motionClips))
             .put("device_id", pairingStore.deviceId)
             .put("device_name", pairingStore.deviceName)
         if (cred != null && (currentUrl?.startsWith("ws://") == true ||
@@ -331,6 +345,7 @@ class BridgeVoiceRepository(
 
     private fun disconnectInternal(emitDisconnected: Boolean) {
         val ws = synchronized(connectionLock) {
+            readyForMotion = false
             val prev = webSocket
             webSocket = null
             audioRouter.deactivate()
@@ -425,6 +440,11 @@ class BridgeVoiceRepository(
                                     "检测到不同电脑，未发送上一台电脑的任务 ID。",
                                 ),
                             )
+                        }
+                        // The role or model may have changed while the user was pairing.
+                        if (json.has("audio_input") && !readyForMotion) {
+                            readyForMotion = true
+                            changeRole(character)
                         }
                         val input = json.optBoolean("audio_input", true)
                         if (json.has("audio_input")) _events.tryEmit(VoiceBridgeEvent.AgentReady(input, json.optString("vision_model")))
@@ -563,7 +583,7 @@ class BridgeVoiceRepository(
 
             "pet" -> _events.tryEmit(VoiceBridgeEvent.Pet(
                 PetMood.fromWire(json.optString("state")),
-                json.optString("action").takeIf { it.isNotBlank() },
+                json.optString("action").takeIf { it in motionClips },
             ))
 
             "audio_turn" -> audioRouter.onTurnStart(socket, json.optLong("turn_id", 0L), System.nanoTime())

@@ -19,7 +19,7 @@ from commands import (
 from auto_behavior import AutoBehaviorSelector
 from brain import Brain
 from jobs import CodexJobs, STOPPED
-from speech import Endpoint, play_reply
+from speech import Endpoint, play_reply, voice_tone
 from voice_turns import WakeGate, synthesize_ahead
 
 
@@ -112,6 +112,15 @@ class AgentSession:
         dev_id = getattr(self.ws, "device_id", None)
         return dev_id if isinstance(dev_id, str) else ""
 
+    def update_motion(self, role, clips):
+        if role != self.character or self.static_avatar:
+            return
+        if not isinstance(clips, list) or len(clips) > 64:
+            return
+        self.behavior.set_clips(frozenset(
+            name for name in clips if isinstance(name, str) and name in GESTURES
+        ))
+
     async def select_character(self, key):
         if not isinstance(key, str) or key not in (*CHARACTERS, "naiwa"):
             return
@@ -169,8 +178,8 @@ class AgentSession:
 
     async def interrupt(self):
         self.active_turn_id = self.turn_seq + 1
-        self.last_behavior = self.behavior.on_interrupt()
         if self.turn and not self.turn.done():
+            self.last_behavior = self.behavior.on_interrupt()
             self.turn.cancel()
             await asyncio.gather(self.turn, return_exceptions=True)
             await self.emit("interrupt", turn_id=self.turn_seq)
@@ -392,8 +401,9 @@ class AgentSession:
             async with aclosing(synthesize_ahead(self.speaker, line, local, **extra)) as stream:
                 async for audio in stream:
                     if not speaking:
+                        tone = voice_tone(line)
                         choice = self.behavior.select(
-                            tone="steady",
+                            tone="warm" if tone < 1 else "cheer" if tone > 1 else "steady",
                             activity="speaking",
                             preferred=reply_gesture(line),
                         )
@@ -447,6 +457,8 @@ class AgentSession:
                 caption = GESTURES[actions[0]][1] if len(actions) == 1 else "看我来一套！"
                 if actions[-1] == "gaga":
                     caption = "看我来一套，最后送你一句口头禅！"
+                if not self.behavior.has_motion and not any(a in PERFORMANCES for a in actions):
+                    caption = "这个形象暂时不能做动作，我还在听。"
                 await self.emit("transcript", role="agent", text=caption)
                 for action in actions:
                     if action in PERFORMANCES:
@@ -456,12 +468,15 @@ class AgentSession:
                             audio = await self.speaker.synthesize(line, local=True, **extra)
                         except Exception:
                             audio = b""
-                        await self.emit("pet", state="happy", action=action)
+                        if self.behavior.supports(action):
+                            await self.emit("pet", state="happy", action=action)
+                        else:
+                            await self.mood("happy")
                         if audio:
                             await play_reply(audio, self.ws.send)
                         else:
                             await asyncio.sleep(1.32 if action == "gaga" else 3.05)
-                    else:
+                    elif self.behavior.supports(action):
                         await self.emit("pet", state="happy", action=action)
                         await asyncio.sleep(GESTURES[action][0])
                 return
@@ -689,6 +704,7 @@ class AgentSession:
                                     cert_fingerprint=getattr(self.ws, "cert_fingerprint", ""))
                     if "character" in data:
                         await self.select_character(data["character"])
+                    self.update_motion(self.character, data.get("clips"))
                     await self.jobs.resume(self, data.get("resume_tasks", []))
                     await self.jobs.restore_consoles(self, data.get("resume_consoles"))
                     if self.memory is not None:
@@ -715,6 +731,9 @@ class AgentSession:
                     await self.jobs.restore_consoles(self, data.get("resume_consoles"))
                 elif kind == "character" and self.started:
                     await self.select_character(data.get("id"))
+                    self.update_motion(data.get("id"), data.get("clips"))
+                elif kind == "avatar_motion" and self.started:
+                    self.update_motion(data.get("id"), data.get("clips"))
                 elif kind in ("cli_read", "cli_cancel") and self.started:
                     await self.jobs.control(self, data)
                 elif kind == "stop":

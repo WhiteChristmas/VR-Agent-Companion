@@ -454,6 +454,21 @@ class VoiceViewModelTest {
     }
 
     @Test
+    fun motionUsesLoadedClipsAndIgnoresPreviousRoles() = runTest {
+        val dragon = com.example.picospatialdemo.pa7f3c912.ui.voice.CompanionRole.DRAGON
+        viewModel.onEvent(Event.ChangeRole(dragon))
+        viewModel.reportMotion("dragon", emptySet())
+        viewModel.reportMotion("whale", setOf("dance"))
+        assertTrue(fakeRepo.clips.isEmpty())
+        val loaded = com.example.picospatialdemo.pa7f3c912.ui.voice.components.availableGestures(
+            setOf("idle", "nod", "wave", "jawLevel", "decor"),
+        )
+        viewModel.reportMotion("dragon", loaded)
+        assertEquals(setOf("nod", "wave"), fakeRepo.clips)
+        assertTrue(com.example.picospatialdemo.pa7f3c912.ui.voice.components.availableGestures(setOf("nod")).isEmpty())
+    }
+
+    @Test
     fun onlyOfferRestDuringAnIdleConnectedAgentSession() = runTest {
         runCurrent()
         viewModel.onEvent(Event.RestOpportunity)
@@ -976,6 +991,8 @@ private class FakeVoiceAgentRepository : VoiceAgentRepository {
     }
 
     var connections = 0
+    var clips = emptySet<String>()
+    override fun reportMotion(id: String, clips: Set<String>) { this.clips = clips }
     var restChecks = 0
     override fun restOpportunity() { restChecks++ }
     var retries = 0

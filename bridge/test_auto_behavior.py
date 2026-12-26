@@ -35,6 +35,18 @@ class AutoBehaviorTests(unittest.TestCase):
         self.assertIsNotNone(done.gesture)
         self.assertIsNotNone(err.gesture)
 
+    def test_task_and_interrupt_honor_available_clips_and_reload(self):
+        selector = AutoBehaviorSelector("dragon")
+        selector.set_clips(frozenset({"nod", "proud"}))
+        self.assertEqual("proud", selector.select(task_status="done").gesture)
+        self.assertIsNone(selector.select(task_status="error").gesture)
+        self.assertIsNone(selector.on_interrupt().gesture)
+        selector.set_clips(frozenset())
+        self.assertFalse(selector.has_motion)
+        self.assertIsNone(selector.select(task_status="done").gesture)
+        selector.set_clips(frozenset({"listen"}))
+        self.assertEqual("listen", selector.on_interrupt().gesture)
+
     def test_interrupt_returns_listen_and_resets_window(self):
         selector = AutoBehaviorSelector("naiwa", has_motion=True)
         selector.select(tone="warm", preferred="hug")

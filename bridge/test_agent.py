@@ -132,6 +132,50 @@ class AgentTest(unittest.IsolatedAsyncioTestCase):
     def messages(self):
         return [json.loads(c.args[0]) for c in self.ws.send.await_args_list if isinstance(c.args[0], str)]
 
+    async def test_loaded_dragon_clips_override_static_default_without_cross_role_leaks(self):
+        self.agent.started = False
+        self.ws.device_id = "test_device"
+        self.ws.host_id = "test_host"
+        self.ws.cert_fingerprint = ""
+        self.brain.model = "test"
+        self.brain.system = "test"
+        self.ws.__aiter__.return_value = [json.dumps(message) for message in (
+            {"type": "start", "character": "dragon", "clips": []},
+            {"type": "avatar_motion", "id": "dragon", "clips": ["nod", "explain", "listen", "jawLevel", 4]},
+            {"type": "avatar_motion", "id": "whale", "clips": []},
+            {"type": "stop"},
+        )]
+        await self.agent.handle_client_messages()
+        self.assertEqual(frozenset({"nod", "explain", "listen"}), self.agent.behavior.clips)
+        self.agent.started = True
+        self.speaker.synthesize.return_value = bytes(4800)
+        self.brain.answer.return_value = "好的，我们继续。"
+        for _ in range(2):
+            await self.agent.interrupt()  # normal turn boundary, no pending speech
+            await self.agent.respond("接下来呢")
+        self.assertEqual(["nod", "explain"], [m["action"] for m in self.messages() if "action" in m])
+        self.agent.update_motion("dragon", [])
+        self.ws.send.reset_mock()
+        await self.agent.respond("点头")
+        self.assertTrue(any(m.get("role") == "agent" for m in self.messages()))
+        self.assertFalse(any("action" in m for m in self.messages()))
+        await self.agent.select_character("whale")
+        self.assertIsNone(self.agent.behavior.clips)
+
+    async def test_character_change_carries_motion_and_static_keeps_speech(self):
+        self.ws.__aiter__.return_value = [
+            json.dumps({"type": "character", "id": "dragon", "clips": ["nod"]}),
+            json.dumps({"type": "stop"}),
+        ]
+        await self.agent.handle_client_messages()
+        self.assertTrue(self.agent.behavior.supports("nod"))
+        self.agent.update_motion("dragon", [])
+        self.speaker.synthesize.return_value = bytes(4800)
+        await self.agent.respond("你真棒")
+        self.assertIn("尾巴", self.speaker.synthesize.await_args.args[0])
+        self.assertTrue(any(m.get("state") == "speaking" for m in self.messages()))
+        self.assertFalse(any("action" in m for m in self.messages()))
+
     async def test_gestures_are_local_and_finish_idle(self):
         for name, (_, _, cues) in GESTURES.items():
             for cue in cues:

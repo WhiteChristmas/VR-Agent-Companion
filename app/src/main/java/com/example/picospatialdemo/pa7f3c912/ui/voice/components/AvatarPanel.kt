@@ -61,10 +61,15 @@ import com.pico.spatial.ui.foundation.material.backgroundMaterial
 import com.pico.spatial.ui.platform.Material
 import kotlinx.coroutines.delay
 
+internal fun availableGestures(clips: Set<String>): Set<String> =
+    if ("idle" in clips) PetMove.entries.map { it.name }.filterTo(mutableSetOf()) { it in clips }
+    else emptySet()
+
 @Composable
 fun MascotStage(
     state: VoiceUiState,
     speechLevel: () -> Float,
+    onMotion: (Set<String>) -> Unit,
     onStopPreview: () -> Unit,
     onViewpoint: (String) -> Unit,
     onReact: (PetMove) -> Unit,
@@ -143,7 +148,11 @@ fun MascotStage(
 
         MascotModelViewport(
             state = state,
-            onRigError = { if (avatar == portrait) portraitFailed = true else rigFailed = true },
+            onMotion = onMotion,
+            onRigError = {
+                onMotion(emptySet())
+                if (avatar == portrait) portraitFailed = true else rigFailed = true
+            },
             onReact = onReact,
             avatar = avatar,
             canPerform = canPerform || state.preview != null,
@@ -246,6 +255,7 @@ private fun MascotSubtitleArea(
 private fun MascotModelViewport(
     state: VoiceUiState,
     speechLevel: () -> Float,
+    onMotion: (Set<String>) -> Unit,
     onRigError: () -> Unit,
     onReact: (PetMove) -> Unit,
     avatar: String,
@@ -306,7 +316,10 @@ private fun MascotModelViewport(
                 resizability = Resizability.FitInside,
             ) { modelState ->
                 when (modelState) {
-                    is ModelLoadingState.Loading -> CircularProgressIndicator()
+                    is ModelLoadingState.Loading -> {
+                        LaunchedEffect(Unit) { onMotion(emptySet()) }
+                        CircularProgressIndicator()
+                    }
                     is ModelLoadingState.Error -> if (isRig || isPortrait) {
                         LaunchedEffect(Unit) {
                             android.util.Log.w("NaiwaRig", "Load failed: ${modelState.reason}")
@@ -320,8 +333,14 @@ private fun MascotModelViewport(
 
                     is ModelLoadingState.Success -> {
                         Model(model = modelState.model)
+                        LaunchedEffect(modelState.model) {
+                            val clips = if (isRig) runCatching {
+                                modelState.model.animationPlayer?.getAnimationResources()
+                                    ?.map { it.getName() }?.toSet().orEmpty()
+                            }.getOrDefault(emptySet()) else emptySet()
+                            onMotion(availableGestures(clips))
+                        }
                         if (isRig) {
-                            LaunchedEffect(modelState.model) { android.util.Log.i("NaiwaRig", "Loaded $avatar") }
                             PlayPet(modelState.model, act, state.preview?.move?.name ?: state.action,
                                 state.preview?.serial ?: state.actionSerial, state.idleStyle,
                                 state.feeling, state.reactionId, speechLevel, onRigError)

@@ -14,6 +14,7 @@ interface VoiceAgentRepository {
 
     fun unpair(serverAddress: String) = Unit
 
+    fun reportMotion(id: String, clips: Set<String>) = Unit
     fun changeRole(id: String) = Unit
     fun restOpportunity() = Unit
     fun retryVoice()

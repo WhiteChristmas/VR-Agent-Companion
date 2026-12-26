@@ -58,23 +58,36 @@ class AutoBehaviorSelector:
     def __init__(self, character_id: str = "naiwa", *, has_motion: bool | None = None, window: int = 3) -> None:
         self.character_id = character_id
         self.has_motion = (character_id != "dragon") if has_motion is None else bool(has_motion)
+        self.clips: frozenset[str] | None = None
         self.recent: deque[str] = deque(maxlen=max(1, int(window)))
 
     def set_character(self, character_id: str, *, has_motion: bool | None = None) -> None:
         self.character_id = character_id
         self.has_motion = (character_id != "dragon") if has_motion is None else bool(has_motion)
+        self.clips = None
         self.recent.clear()
+
+    def set_clips(self, clips: frozenset[str]) -> None:
+        if clips != self.clips:
+            self.clips = clips
+            self.has_motion = bool(clips)
+            self.recent.clear()
+
+    def supports(self, gesture: str) -> bool:
+        return self.has_motion and (self.clips is None or gesture in self.clips)
 
     def _pick(self, candidates: tuple[str, ...], preferred: str | None = None) -> str | None:
         if not self.has_motion or (not candidates and not preferred):
             return None
-        pool = list(candidates)
-        if preferred:
+        pool = [move for move in candidates if self.supports(move)]
+        if preferred and self.supports(preferred):
             if preferred not in self.recent:
                 self.recent.append(preferred)
                 return preferred
             if preferred not in pool:
                 pool.append(preferred)
+        if not pool:
+            return None
         for move in pool:
             if move not in self.recent:
                 self.recent.append(move)
@@ -119,7 +132,7 @@ class AutoBehaviorSelector:
         """Reset pending gesture flow and return to listening."""
         self.recent.clear()
         return BehaviorChoice(
-            gesture="listen" if self.has_motion else None,
+            gesture="listen" if self.supports("listen") else None,
             mood="listening",
             subtitle_hint=None,
         )

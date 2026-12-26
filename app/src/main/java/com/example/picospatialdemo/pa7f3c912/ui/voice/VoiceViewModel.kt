@@ -32,6 +32,12 @@ class VoiceViewModel(
     )
     val uiState: StateFlow<VoiceUiState> = _uiState.asStateFlow()
 
+    fun reportMotion(roleId: String, clips: Set<String>) {
+        if (_uiState.value.role.id != roleId) return
+        repository.reportMotion(roleId, clips)
+        _uiState.update { it.copy(action = it.action?.takeIf(clips::contains)) }
+    }
+
     private var nextMessageId = 1L
 
     private var connectionRequested = false
@@ -109,7 +115,7 @@ class VoiceViewModel(
             is Event.ViewpointChanged -> _uiState.update { it.copy(viewpoint = event.label) }
             is Event.ChangeRole -> {
                 repository.changeRole(event.role.id)
-                _uiState.update { it.copy(role = event.role, idleStyle = if (event.role == CompanionRole.WHALE) IdleStyle.PLAYFUL else IdleStyle.NORMAL) }
+                _uiState.update { it.copy(role = event.role, action = null, idleStyle = if (event.role == CompanionRole.WHALE) IdleStyle.PLAYFUL else IdleStyle.NORMAL) }
             }
             is Event.ChangeOutfit -> _uiState.update { it.copy(outfit = event.outfit) }
             is Event.BreakReminders -> {

@@ -99,6 +99,7 @@ fun MascotStageScreen(
     MascotStage(
         state = state,
         speechLevel = viewModel::speechLevel,
+        onMotion = { viewModel.reportMotion(state.role.id, it) },
         onViewpoint = { viewModel.onEvent(Event.ViewpointChanged(it)) },
         onReact = { viewModel.onEvent(Event.PlayMoves(listOf(it))) },
         onStopPreview = { viewModel.onEvent(Event.StopMoves) },
