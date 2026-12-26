@@ -32,10 +32,15 @@ The **PICO Space Pro** client renders the 3D companion and spatial controls in K
 Existing installs keep the same Android application ID, bridge settings, SQLite memory and character assets. The previous launcher still works.
 
 ## Features
+
+**5.1.0** adds two original animated companions. Select DeepSeek 大肥鱼 or GPT 龙娘 in the headset 角色 panel. The choice persists locally and selects a per-session persona and signature in Agent mode. Windows follows headset selection and offers a separate preview in 角色. Character names do not switch model providers or the shared TTS voice. Outfits and offline voice clips remain specific to Naiwa.
+
+Rebuild the new assets with `uv run --project bridge python tools/animate_naiwa.py whale` and repeat with `dragon`. Concept references [DeepSeek desktop pet](https://github.com/Alps-Link/deepseek-whale-Desktop-pet) and [GPT dragon pet](https://github.com/ThomasXu2026/GPT_dragon_girl_pet) informed the character choices. No third-party model or artwork was imported. Local tests cover clip names and persona switching. Headset fit and playback need on-device review.
+
 | | Try it | What happens |
 |---|---|---|
 | 🎙️ Voice | Say **奶蛙，跳个舞** | Naiwa responds with a dance. Speak again to interrupt. |
-| 🥽 Spatial controls | Open **动作 → 编排** | Combine up to 12 steps from 40 offline gestures. |
+| 🥽 Spatial controls | Open **角色** | Pick a companion. Gestures respond automatically to mood, tasks and interaction. |
 | 💻 Codex | Open **任务 → 查看 CLI** | Follow commands, file changes and exit codes from the headset. |
 | 🧠 Memory | Open **记忆** on Windows | Review saved facts and control whether the model can read them. |
 
@@ -177,7 +182,7 @@ For coding tasks, install [Codex CLI](https://developers.openai.com/codex/nonint
 |:---:|:---:|:---:|
 | ![奶蛙原装模型](docs/images/look-0.png) | ![奶蛙戴绒帽站在迷你工作室里](docs/images/look-4.png) | ![奶蛙戴耳机站在迷你工作室里](docs/images/look-5.png) |
 
-These are model renders. In **动作**, choose a look and toggle **迷你工作室** to add or remove the desk, plant and platform. See [Animated model](#animated-model) to build the local variants.
+These are model renders. In **角色**, choose a look and toggle **迷你工作室** to add or remove the desk, plant and platform. See [Animated model](#animated-model) to build the local variants.
 
 ### V3.0 · User-selected spatial images
 
@@ -187,7 +192,7 @@ In agent mode with a configured image-capable Gemini or Chat Completions model, 
 
 ### V2.5 · Outfits and studio
 
-Rebuild the local GLB with the command below before packaging. In **动作**, switch between 原装, 绒帽 and 耳机. Toggle 迷你工作室 independently to add a platform, plant and coding desk. Headwear follows the head. The room stays grounded during jumps. Choices are stored on the headset.
+Rebuild the local GLB with the command below before packaging. In **角色**, switch between 原装, 绒帽 and 耳机. Toggle 迷你工作室 independently to add a platform, plant and coding desk. Headwear follows the head. The room stays grounded during jumps. Choices are stored on the headset.
 
 ### V2.4 · Memory controls and optional reminders
 
@@ -223,7 +228,7 @@ Listening, explicit gestures and speech take priority. While speaking, a single 
 
 With `app/src/main/assets/naiwa-refined.glb` present, run `uv run --project bridge python tools/animate_naiwa.py` at the repository root before assembling the APK. This generates six local-only models (`naiwa-animated.glb` and variants `-1` to `-5`) with 20 joints, 41 body animations and a jaw track. Each contains the visible accessories for one outfit. Variants 3–5 include the mini studio. The generator replaces the fused arm and torso band with a continuous belly and independently moving upper arms, forearms and hands. The app prefers this file and falls back to the existing static assets if loading or playback fails. Keep the source model's usage terms when sharing any build.
 
-Open **动作** to play any of the 40 non-idle clips offline. **编排** adds moves to a saved sequence of up to 12 steps. Remove a step with ×, clear the list and tap **示例** to restore the example, or turn on **循环** before playback. Tap the mascot or **停止** to end the preview. Live speech takes priority. The offline 嘎嘎 button plays the bundled signature when the microphone is inactive.
+The character chooses gestures automatically during conversation, idle time and task progress. There is no gesture picker or choreography editor.
 
 Choose **安静** for breathing and glances, **自然** for occasional movement, or **活泼** for more frequent gestures. These preferences and the sequence are stored on the headset. For regular spoken replies the app measures the PCM energy in 20 ms windows at the AudioTrack playback position. The jaw layer follows loudness and pauses. It does not identify phonemes.
 

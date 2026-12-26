@@ -4,7 +4,7 @@ import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js"
 
 const moods={speaking:"talk",listening:"listen",recognizing:"listen",thinking:"think",happy:"cheer",working:"work",error:"puzzle"}
 
-export function Avatar({pet,play}) {
+export function Avatar({pet,modelFile}) {
   const ref=useRef(), act=useRef(), [error,setError]=useState(false)
   useEffect(()=>{
     const el=ref.current
@@ -34,7 +34,7 @@ export function Avatar({pet,play}) {
       mixer.update(Math.min(0.08,(t-last)/1000));last=t
       renderer.render(scene,camera)
     }
-    new GLTFLoader().load("avatar.glb",g=>{
+    new GLTFLoader().load(modelFile,g=>{
       if(closed)return
       model=g.scene
       model.rotation.y=-0.29
@@ -60,8 +60,8 @@ export function Avatar({pet,play}) {
       scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();o.skeleton?.dispose()}})
       renderer.dispose();renderer.domElement.remove()
     }
-  },[])
+  },[modelFile])
   useEffect(()=>{act.current?.(pet.action||moods[pet.state]||"idle",!!pet.action)},[pet])
-  useEffect(()=>{if(play)act.current?.(play.name,true)},[play])
+
   return <div className="avatar" ref={ref} onClick={()=>act.current?.("wave",true)} title="点击打招呼">{error&&"模型暂不可用"}</div>
 }

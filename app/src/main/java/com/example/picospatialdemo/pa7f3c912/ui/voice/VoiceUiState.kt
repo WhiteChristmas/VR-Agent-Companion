@@ -10,6 +10,10 @@ enum class Headwear(val title: String, val frame: Int) {
     NONE("原装", 0), CAP("绒帽", 1), PHONES("耳机", 2)
 }
 
+enum class CompanionRole(val id: String, val title: String) {
+    NAIWA("naiwa", "奶蛙"), WHALE("whale", "DeepSeek 大肥鱼"), DRAGON("dragon", "GPT 龙娘")
+}
+
 data class Outfit(val headwear: Headwear = Headwear.NONE, val studio: Boolean = false) {
     val frame: Float get() = headwear.frame + if (studio) 3f else 0f
 }
@@ -18,7 +22,7 @@ data class VoiceUiState(
     val outfit: Outfit = Outfit(),
     val visionModel: String = "",
     val viewpoint: String = "正面",
-    val characterName: String = DEFAULT_CHARACTER,
+    val role: CompanionRole = CompanionRole.NAIWA,
     val serverAddress: String = DEFAULT_BRIDGE_ADDRESS,
     val phase: ConnectionPhase = ConnectionPhase.DISCONNECTED,
     val statusDetail: String = "Ready to connect",
@@ -46,6 +50,7 @@ data class VoiceUiState(
     val console: VoiceBridgeEvent.CliPage? = null,
     val toolActivities: List<ToolActivity> = emptyList(),
 ) {
+    val characterName get() = role.title
     val canPreview: Boolean get() = mood == PetMood.IDLE && !agentBusy
 
     fun consoleTask(selected: String): ToolActivity? {
@@ -87,6 +92,7 @@ sealed interface Event {
 
     data object SendTextClicked : Event
     data class ViewpointChanged(val label: String) : Event
+    data class ChangeRole(val role: CompanionRole) : Event
     data class ChangeOutfit(val outfit: Outfit) : Event
     data class BreakReminders(val enabled: Boolean) : Event
     data object BreakDue : Event

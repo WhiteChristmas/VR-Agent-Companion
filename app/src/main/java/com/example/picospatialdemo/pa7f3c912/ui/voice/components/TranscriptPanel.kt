@@ -100,7 +100,7 @@ private fun Welcome(state: VoiceUiState, onPick: (String) -> Unit) {
             )
         }
         if (state.localAgent) {
-            item { Suggestion(Glyph.Wave, "${state.characterName}，表演一套动作", onPick) }
+            item { Suggestion(Glyph.Wave, "${state.characterName}，你是谁", onPick) }
         }
         item { Suggestion(Glyph.Folder, "带我了解一下这个项目", onPick) }
         item { Suggestion(Glyph.Code, "帮我看看最近改了哪些代码", onPick) }

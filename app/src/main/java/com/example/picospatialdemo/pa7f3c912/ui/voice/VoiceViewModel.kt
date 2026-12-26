@@ -105,6 +105,10 @@ class VoiceViewModel(
             event == Event.SendTextClicked || event == Event.PlaySignature) stopMoves()
         when (event) {
             is Event.ViewpointChanged -> _uiState.update { it.copy(viewpoint = event.label) }
+            is Event.ChangeRole -> {
+                repository.changeRole(event.role.id)
+                _uiState.update { it.copy(role = event.role, idleStyle = if (event.role == CompanionRole.WHALE) IdleStyle.PLAYFUL else IdleStyle.NORMAL) }
+            }
             is Event.ChangeOutfit -> _uiState.update { it.copy(outfit = event.outfit) }
             is Event.BreakReminders -> {
                 if (!event.enabled && _uiState.value.preview?.isBreak == true) stopMoves()

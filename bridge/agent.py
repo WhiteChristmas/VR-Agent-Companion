@@ -1,6 +1,7 @@
 """One local orchestration session per headset, independent of Live sessions."""
 import asyncio
 import base64
+import copy
 import json
 import os
 import re
@@ -44,11 +45,25 @@ class TaskStopped(Exception):
     """End this model turn without sending a stopped command back for retry."""
 
 
+CHARACTERS = {
+    "whale": ("DeepSeek 大肥鱼", "你是爱探索的蓝色鲸鱼娘。好奇心旺盛，偶尔迷糊，最爱一大碗白米饭。想到新发现时会冒出咕噜声。聊天时偶尔反问一个有趣的小问题，别句句提吃饭。被夸会得意，别人累了就陪着漂一会儿。汇报工作像带回潜水发现，先说事实。", "噗噜噗噜，深海出发！"),
+    "dragon": ("GPT 龙娘", "你是薄荷色的小龙研究员，机灵、嘴硬心软。被夸时假装淡定，偶尔说本龙，珍惜用户的小成就像收藏宝石。遇到难题先指出关键，再拆成能动手的小步骤。汇报时区分已验证与猜测。对方难过时收起傲娇，安静陪伴。", "小龙就位，灵感点火！"),
+}
+
+
+REACTIONS = {
+    "naiwa": ("嘿嘿，奶蛙的肚皮都笑得一颤一颤啦！", "抱抱。先靠着我的圆肚皮，歇会儿吧。", "嗨，我是奶蛙。嘎嘎滴辣虾！"),
+    "whale": ("嘿嘿，这下可以多添一碗白米饭了吧？", "辛苦了。咕噜……跟我一起漂一会儿，什么都不用做。", "嗨，我是 DeepSeek 大肥鱼。今天往哪片海里钻呀？"),
+    "dragon": ("嘿嘿，本龙才没有偷着乐。尾巴？它自己摇的。", "辛苦了。今天的难题先放下，我陪你安静坐一会儿。", "嗨，我是 GPT 龙娘。本龙最爱收集解开难题的那一刻。"),
+}
+
+
 class AgentSession:
     def __init__(self, ws, workspace, brain, speaker, recognizer, memory, execute, jobs=None):
         self.ws = ws
         self.workspace = workspace
         self.brain = brain
+        self.character = "naiwa"
         self.speaker = speaker
         self.recognizer = recognizer
         self.memory = memory
@@ -66,6 +81,15 @@ class AgentSession:
         self.wake = WakeGate(os.getenv("NAIWA_WAKE_WORD", ""))
         self.wake_queue = asyncio.Queue(maxsize=2)
         self.wake_worker = None
+
+    async def select_character(self, key):
+        if not isinstance(key, str) or key not in (*CHARACTERS, "naiwa"):
+            return
+        if key != self.character:
+            await self.interrupt()
+            self.history.clear()
+            self.character = key
+        await self.emit("character", id=key)
 
     async def reset_wake(self):
         self.wake.reset()
@@ -174,6 +198,10 @@ class AgentSession:
             if normalize_cue(text) in ("停止表演", "停止动作", "别跳了", "/stop"):
                 await self.emit("transcript", role="agent", text="好，停下啦。")
                 return
+            persona = CHARACTERS.get(self.character)
+            if persona:
+                text = text.removeprefix(persona[0]).removeprefix(persona[0].split()[-1]).lstrip("，, ") or text
+            lines = PERFORMANCES if not persona else {"gaga": persona[2], "dance": "转个圈，" + persona[2]}
             actions = gesture_sequence(text)
             if actions:
                 caption = GESTURES[actions[0]][1] if len(actions) == 1 else "看我来一套！"
@@ -183,7 +211,8 @@ class AgentSession:
                 for action in actions:
                     if action in PERFORMANCES:
                         try:
-                            audio = await self.speaker.synthesize(PERFORMANCES[action], local=True)
+                            line = lines[action]
+                            audio = await self.speaker.synthesize(line, local=True)
                         except Exception:
                             audio = b""
                         await self.emit("pet", state="happy", action=action)
@@ -197,6 +226,14 @@ class AgentSession:
                 return
             await self.mood("thinking")
             performance = pet_reply(text)
+            cue = normalize_cue(text)
+            for i, phrases in enumerate((("你真棒", "你好厉害", "你真可爱"), ("我好累", "我累了", "今天好累"), ("你是谁", "自我介绍", "你叫什么名字"))):
+                if cue in phrases:
+                    performance = REACTIONS[self.character][i]
+                    break
+            else:
+                if performance:
+                    performance = next(lines[k] for k, v in PERFORMANCES.items() if v == performance)
             reply = None if performance else await asyncio.to_thread(self.memory.command, text)
             if reply is not None:
                 self.history.clear()
@@ -221,7 +258,13 @@ class AgentSession:
                     return result
 
                 try:
-                    reply = await self.brain.answer(self.history, text, facts, execute_turn)
+                    brain = self.brain
+                    if persona:
+                        brain = copy.copy(brain)
+                        _, marker, rules = brain.system.partition("处理电脑任务时")
+                        brain.system = (f"你是 VR Agent Companion 的{persona[0]}。{persona[1]}口头禅是{persona[2]}\n"
+                                        + (marker + rules if marker else brain.system))
+                    reply = await brain.answer(self.history, text, facts, execute_turn)
                 except TaskStopped:
                     reply = STOPPED
                     local = True
@@ -243,7 +286,7 @@ class AgentSession:
                 async with aclosing(synthesize_ahead(self.speaker, reply, local)) as stream:
                     async for audio in stream:
                         if not speaking:
-                            gesture = None if performance else reply_gesture(reply)
+                            gesture = reply_gesture(reply)
                             if gesture:
                                 await self.emit("pet", state="speaking", action=gesture)
                             else:
@@ -339,6 +382,8 @@ class AgentSession:
                             print(f"VAD unavailable ({type(exc).__name__})", flush=True)
                     await self.emit("status", state="connected", detail="本地助手已连接", audio_input=bool(self.endpoint),
                                     vision_model=self.brain.model if self.brain else "")
+                    if "character" in data:
+                        await self.select_character(data["character"])
                     await self.jobs.resume(self, data.get("resume_tasks", []))
                     await self.jobs.restore_consoles(self, data.get("resume_consoles"))
                     if self.memory is not None:
@@ -352,6 +397,8 @@ class AgentSession:
                         await self.emit("transcript", role="system", text="当前仅支持本地指令。" + HELP)
                     if not self.endpoint:
                         await self.emit("transcript", role="system", text="语音识别不可用，暂时请用文字。")
+                elif kind == "character" and self.started:
+                    await self.select_character(data.get("id"))
                 elif kind in ("cli_read", "cli_cancel") and self.started:
                     await self.jobs.control(self, data)
                 elif kind == "stop":

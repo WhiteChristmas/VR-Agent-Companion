@@ -85,7 +85,7 @@ fun MascotStage(
     }
     val assets = LocalContext.current.assets
     val files = remember(assets) { assets.list("").orEmpty().toSet() }
-    val variant = "naiwa-animated-${state.outfit.frame.toInt()}.glb"
+    val variant = if (state.role.id != "naiwa") "${state.role.id}.glb" else "naiwa-animated-${state.outfit.frame.toInt()}.glb"
     var rigFailed by remember(variant) { mutableStateOf(false) }
     val avatar = when {
         !rigFailed && variant in files -> variant
@@ -94,13 +94,13 @@ fun MascotStage(
         else -> "naiwa.glb"
     }
     val online = state.phase == ConnectionPhase.CONNECTED && state.audioInput && !state.isMuted
-    val clips = remember(files) { listOf("naiwa-gaga.wav", "nailong-laugh.mp3").filter { it in files } }
+    val clips = remember(files, state.role) { if (state.role.id != "naiwa") emptyList() else listOf("naiwa-gaga.wav", "nailong-laugh.mp3").filter { it in files } }
     val canPerform = state.mood == PetMood.IDLE && (online || clips.isNotEmpty())
     var nextClip by remember { mutableStateOf(0) }
     var playing by remember(canPerform, online, state.preview != null) { mutableStateOf<String?>(null) }
     // The bridge owns speech when its microphone is live. A second local
     // player would feed its own voice into the recognizer.
-    val offlineCue = state.preview?.move?.name == "gaga" && !online && "naiwa-gaga.wav" in files
+    val offlineCue = state.preview?.move?.name == "gaga" && !online && "naiwa-gaga.wav" in clips
     val clip = if (offlineCue) "naiwa-gaga.wav" else playing
     if (clip != null) {
         DisposableEffect(assets, clip, state.preview?.serial) {
@@ -178,7 +178,7 @@ private fun MascotSubtitleArea(
     modifier: Modifier = Modifier,
 ) {
     val colors = PicoTheme.colorScheme
-    val subtitleText = if (clip == "naiwa-gaga.wav" || state.action == "gaga") "嘎嘎滴辣虾！" else resolveMascotSubtitle(state, clip != null)
+    val subtitleText = if (clip == "naiwa-gaga.wav" || (state.role.id == "naiwa" && state.action == "gaga")) "嘎嘎滴辣虾！" else resolveMascotSubtitle(state, clip != null)
     val badgeLabel = resolveMascotBadge(state, clip != null)
     val dotColor = when {
         state.phase == ConnectionPhase.ERROR || state.mood == PetMood.ERROR -> colors.error
@@ -250,7 +250,7 @@ private fun MascotModelViewport(
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isRig = avatar.startsWith("naiwa-animated")
+    val isRig = avatar.startsWith("naiwa-animated") || avatar in setOf("whale.glb", "dragon.glb")
     val act = petAct(state.mood, state.liveSubtitle, clip)
     var pose by remember { mutableStateOf(Pose()) }
     LaunchedEffect(act, avatar) {

@@ -165,6 +165,20 @@ class VoiceViewModelTest {
     }
 
     @Test
+    fun companionsKeepOutfitAndHaveAnimatedAssets() {
+        val roles = com.example.picospatialdemo.pa7f3c912.ui.voice.CompanionRole.entries
+        assertEquals("奶蛙", viewModel.uiState.value.characterName)
+        for (role in roles.drop(1)) {
+            viewModel.onEvent(Event.ChangeRole(role))
+            assertEquals(role.title, viewModel.uiState.value.characterName)
+            val bytes = java.io.File("src/main/assets/${role.id}.glb").readBytes()
+            val length = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(12)
+            val header = String(bytes, 20, length)
+            for (clip in listOf("idle", "wave", "talk", "jawLevel")) assertTrue(header.contains("\"name\":\"$clip\""))
+        }
+    }
+
+    @Test
     fun draftSurvivesOfflineSendUntilUserSendsWhileConnected() = runTest {
         viewModel.onEvent(Event.DraftTextChanged("  介绍项目  "))
         viewModel.onEvent(Event.SendTextClicked)

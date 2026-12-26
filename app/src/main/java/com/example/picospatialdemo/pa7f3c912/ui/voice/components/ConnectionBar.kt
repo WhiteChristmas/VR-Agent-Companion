@@ -90,7 +90,7 @@ fun WorkspaceBar(state: VoiceUiState, tab: Int, onSelect: (Int) -> Unit, onEvent
             modifier = Modifier.width(532.dp).height(size.height),
             cornerRadius = size.containerCornerRadius(),
         ) {
-            listOf("对话", if (running == 0) "任务" else "任务 · $running", "动作", "空间", "CLI").forEachIndexed { index, label ->
+            listOf("对话", if (running == 0) "任务" else "任务 · $running", "角色", "空间", "CLI").forEachIndexed { index, label ->
                 SegmentItem(
                     selected = tab == index,
                     onClick = { onSelect(index) },

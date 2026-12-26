@@ -17,6 +17,7 @@ if (!(Test-Path node_modules/.bin/esbuild.cmd)) {
 npm.cmd run build
 if ($LASTEXITCODE) { throw 'UI build failed' }
 Copy-Item index.html build/ui
+Copy-Item ../app/src/main/assets/whale.glb,../app/src/main/assets/dragon.glb build/ui
 & "$PSScriptRoot/build-icon.ps1"
 $asset = '../app/src/main/assets/naiwa-animated.glb'
 if (Test-Path $asset) { Copy-Item $asset build/ui/avatar.glb }

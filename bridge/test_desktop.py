@@ -51,7 +51,7 @@ class DesktopTest(unittest.IsolatedAsyncioTestCase):
         await socket.send(b"audio")
         self.publish.assert_not_called()
         await socket.send(json.dumps(dict(type="transcript", text="hello")))
-        self.publish.assert_called_once_with(type="transcript", text="hello", peer="127.0.0.1",
+        self.publish.assert_called_once_with(type="transcript", text="hello", character="naiwa", peer="127.0.0.1",
                                              connectionId=socket.connection_id)
         self.assertEqual(2, ws.send.await_count)
 

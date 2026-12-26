@@ -3,7 +3,7 @@
 ## Overview
 `VR Agent Companion` (VR 智能体伴侣) is a native PICO Spatial SDK (Android / Kotlin) client paired with a local Windows voice agent (`bridge/`) and a Windows tray control center (`desktop/`). **Naiwa (奶蛙)** is the default character. Keep product identity separate from character names, models and voice settings.
 
-- **Current Version:** `5.0.10` (`versionCode = 30`, declared in [app/build.gradle.kts](app/build.gradle.kts))
+- **Current Version:** `5.1.0` (`versionCode = 31`, declared in [app/build.gradle.kts](app/build.gradle.kts))
 - **Application ID / Package:** `com.example.picospatialdemo.pa7f3c912` *(temporary demo identity; change only intentionally, as changing `applicationId` alters app identity and local data continuity)*
 - **PICO Spatial SDK BOM:** `com.pico.spatial:bom:6.3.4` (`compileSdk = 35`, `minSdk = 35`, `targetSdk = 35`, ABI `arm64-v8a`)
 - **Container Shape:** `volumetric` transparent mascot (`DefaultWindowContainer`, `540x680x400` dp, `materialbackground=0`) + separate `planar` console (`NaiwaPanelWindow`, `760x620` dp)
@@ -20,7 +20,7 @@
 - `ui/voice/components/` — stateless SpatialUI components:
   - [AvatarPanel.kt](app/src/main/java/com/example/picospatialdemo/pa7f3c912/ui/voice/components/AvatarPanel.kt), [StageInteraction.kt](app/src/main/java/com/example/picospatialdemo/pa7f3c912/ui/voice/components/StageInteraction.kt), [PetMotion.kt](app/src/main/java/com/example/picospatialdemo/pa7f3c912/ui/voice/components/PetMotion.kt) & [PlayPet.kt](app/src/main/java/com/example/picospatialdemo/pa7f3c912/ui/voice/components/PlayPet.kt) — floating head subtitles, 3D avatar preferring local animated variants (`assets/naiwa-animated.glb` and `-1`..`-5` for outfits/mini studio) with `assets/naiwa-refined.glb` and `assets/naiwa.glb` fallback, offline `assets/naiwa-gaga.wav` / optional `assets/nailong-laugh.mp3`, volume-viewpoint following, bounded drag/hug/hover gestures, and the 3-button foot dock.
   - [ConnectionBar.kt](app/src/main/java/com/example/picospatialdemo/pa7f3c912/ui/voice/components/ConnectionBar.kt), [ControlBar.kt](app/src/main/java/com/example/picospatialdemo/pa7f3c912/ui/voice/components/ControlBar.kt) & [TranscriptPanel.kt](app/src/main/java/com/example/picospatialdemo/pa7f3c912/ui/voice/components/TranscriptPanel.kt) — connection status, chat/task list, and input controls.
-  - [MotionPanel.kt](app/src/main/java/com/example/picospatialdemo/pa7f3c912/ui/voice/components/MotionPanel.kt) — 40 offline gesture previews, 12-step choreographed sequences, idle styles, outfits, mini studio toggle, and optional stretch reminders.
+  - [MotionPanel.kt](app/src/main/java/com/example/picospatialdemo/pa7f3c912/ui/voice/components/MotionPanel.kt) — role selection, automatic gestures, outfits, mini studio toggle, and optional stretch reminders.
   - [SpacePanel.kt](app/src/main/java/com/example/picospatialdemo/pa7f3c912/ui/voice/components/SpacePanel.kt) — volume viewpoint status, opt-in photo picker, on-device 3-region lighting analysis, and explicit image-question send confirmation.
   - [ConsolePanel.kt](app/src/main/java/com/example/picospatialdemo/pa7f3c912/ui/voice/components/ConsolePanel.kt) — on-demand headset Codex CLI viewer (formatted / raw JSONL / stderr streams, pause/follow, confirmed task cancellation).
 

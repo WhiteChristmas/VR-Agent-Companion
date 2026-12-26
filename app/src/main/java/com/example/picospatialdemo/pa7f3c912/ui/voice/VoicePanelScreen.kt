@@ -91,6 +91,7 @@ fun VoicePanelScreen(
     }
 
     val dispatch: (Event) -> Unit = { event ->
+        if (event is Event.ChangeRole) preferences.edit().putString("role", event.role.id).apply()
         if (event is Event.ChangeOutfit) {
             preferences.edit().putString("headwear", event.outfit.headwear.name)
                 .putBoolean("studio", event.outfit.studio).apply()

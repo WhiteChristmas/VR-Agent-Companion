@@ -111,8 +111,15 @@ class BridgeVoiceRepository(
         )
     }
 
+    @Volatile private var character = "naiwa"
+
+    override fun changeRole(id: String) {
+        character = id
+        webSocket?.send(JSONObject().put("type", "character").put("id", id).toString())
+    }
+
     override fun retryVoice() {
-        val start = JSONObject().put("type", "start").put("thinking_level", "low")
+        val start = JSONObject().put("type", "start").put("thinking_level", "low").put("character", character)
         val pending = recovery.snapshot()
         if (pending.isNotEmpty()) start.put("resume_tasks", JSONArray(pending))
         val consoles = recovery.consoles()

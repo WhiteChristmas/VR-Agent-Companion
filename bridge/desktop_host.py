@@ -43,6 +43,7 @@ class ObservedSocket:
 
     def __init__(self, socket):
         self.socket = socket
+        self.character = "naiwa"
         self.peer = str(socket.remote_address[0])
         self.connection_id = uuid4().hex
 
@@ -55,6 +56,11 @@ class ObservedSocket:
     async def send(self, payload):
         if isinstance(payload, str):
             event = json.loads(payload)
+            if event.get("type") == "character":
+                self.character = event["id"]
+                publish(**event)
+            if event.get("type") == "transcript":
+                event["character"] = self.character
             # The job observer covers Codex even when its headset disconnects.
             tracked = (event.get("type") == "tool" and event.get("name") == "run_codex_task"
                        and os.getenv("NAIWA_MODE", "agent").lower() != "live")

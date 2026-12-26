@@ -21,18 +21,25 @@ if len(sys.argv) == 1:
     for outfit in range(6):
         subprocess.run([sys.executable, __file__, str(outfit)], check=True)
     sys.exit(0)
-variant = int(sys.argv[1])
-TARGET = ASSETS / ("naiwa-animated.glb" if not variant else f"naiwa-animated-{variant}.glb")
-with SOURCE.open("rb") as src:
-    assert src.read(4) == b"glTF"
-    src.seek(12)
-    length, tag = struct.unpack("<I4s", src.read(8))
-    assert tag == b"JSON"
-    g = json.loads(src.read(length))
-    length, tag = struct.unpack("<I4s", src.read(8))
-    assert tag == b"BIN\0"
-    data = bytearray(src.read(length))
-
+character = sys.argv[1] if sys.argv[1] in ("whale", "dragon") else None
+if character:
+    variant = 0
+    TARGET = ASSETS / (character + ".glb")
+    g = dict(asset={"version":"2.0"}, scene=0, meshes=[], accessors=[], bufferViews=[],
+             materials=[{}, dict(pbrMetallicRoughness=dict(metallicFactor=0, roughnessFactor=.65))])
+    data = bytearray()
+else:
+    variant = int(sys.argv[1])
+    TARGET = ASSETS / ("naiwa-animated.glb" if not variant else f"naiwa-animated-{variant}.glb")
+    with SOURCE.open("rb") as src:
+        assert src.read(4) == b"glTF"
+        src.seek(12)
+        length, tag = struct.unpack("<I4s", src.read(8))
+        assert tag == b"JSON"
+        g = json.loads(src.read(length))
+        length, tag = struct.unpack("<I4s", src.read(8))
+        assert tag == b"BIN\0"
+        data = bytearray(src.read(length))
 
 def positions(i):
     a = g["accessors"][i]
@@ -70,14 +77,14 @@ def bone(name, parent, *point):
 bone("hips", None, 0, 1.42, 0)
 bone("chest", "hips", 0, 2.04, 0)
 bone("head", "chest", 0, 3.94, .03)
-bone("jaw", "head", 0, 4.525, .78)
+bone("jaw", "head", 0, 4.00 if character else 4.525, .78)
 bone("belly", "chest", 0, 2.48, .4)
 for side, sign in (("L", -1), ("R", 1)):
     for part in ("arm", "elbow", "hand"):
         bone(part+side, "chest", *(SHOULDER * [sign,1,1]))
     bone("leg"+side, "hips", .57*sign, 1.47, 0)
     bone("foot"+side, "leg"+side, .65*sign, .31, 0)
-    bone("eye"+side, "head", .255*sign, 4.75, .62)
+    bone("eye"+side, "head", .255*sign, 4.32 if character else 4.75, .62)
     bone("pupil"+side, "eye"+side, .29*sign, 4.76, .68)
 
 
@@ -146,11 +153,17 @@ for mesh in g["meshes"]:
             prim = geometry(*torso(positions(attr["POSITION"]),positions(attr["COLOR_0"]),faces))
         bind(mesh["name"], prim)
         prims.append(prim)
-for side, sign in (("L",-1),("R",1)):
+for side, sign in ([] if character else (("L",-1),("R",1))):
     for part, xyz, faces, color in limbs(sign):
         xyz += pivots[part+side]
         prim = geometry(xyz, normals(xyz,faces), np.tile(color,(len(xyz),1)), faces)
         bind(part+"."+side, prim)
+        prims.append(prim)
+if character:
+    from companions import shapes
+    for joint, (xyz, faces, color) in shapes(character):
+        prim = geometry(xyz, normals(xyz, faces), np.tile(color, (len(xyz), 1)), faces)
+        bind(joint, prim)
         prims.append(prim)
 for group, (xyz, faces, color) in props():
     if group not in (("", "cap", "cans")[variant % 3], "room" if variant >= 3 else ""):
@@ -161,8 +174,8 @@ for group, (xyz, faces, color) in props():
 inv = np.tile(np.eye(4), (len(nodes), 1, 1))
 inv[:, 3, :3] = -np.array(list(pivots.values()))
 g["skins"] = [dict(name="NaiwaRig", joints=list(range(len(nodes))), skeleton=0, inverseBindMatrices=add(inv,"MAT4"))]
-g["meshes"] = [dict(name="Naiwa", primitives=prims)]
-nodes.append(dict(name="Naiwa", mesh=0, skin=0))
+g["meshes"] = [dict(name=character or "Naiwa", primitives=prims)]
+nodes.append(dict(name=character or "Naiwa", mesh=0, skin=0))
 g["scenes"] = [dict(nodes=[len(nodes)-1])]
 nodes[-1]["children"] = [0]
 g["nodes"] = nodes

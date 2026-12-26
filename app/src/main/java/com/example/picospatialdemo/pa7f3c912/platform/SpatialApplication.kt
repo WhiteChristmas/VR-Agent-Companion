@@ -4,6 +4,7 @@ import android.app.Application
 import com.example.picospatialdemo.pa7f3c912.data.repository.BridgeVoiceRepository
 import com.example.picospatialdemo.pa7f3c912.mainApp
 import com.example.picospatialdemo.pa7f3c912.ui.voice.VoiceViewModel
+import com.example.picospatialdemo.pa7f3c912.ui.voice.CompanionRole
 import com.example.picospatialdemo.pa7f3c912.ui.voice.Event
 import com.example.picospatialdemo.pa7f3c912.ui.voice.Headwear
 import com.example.picospatialdemo.pa7f3c912.ui.voice.IdleStyle
@@ -15,14 +16,15 @@ class SpatialApplication : Application() {
     val voiceViewModel: VoiceViewModel by lazy {
         val prefs = getSharedPreferences("voice", MODE_PRIVATE)
         val headwear = prefs.getString("headwear", null)
-        val style = prefs.getString("idleStyle", null)
+
         VoiceViewModel(BridgeVoiceRepository()).apply {
+            CompanionRole.entries.find { it.id == prefs.getString("role", null) }?.let { onEvent(Event.ChangeRole(it)) }
             onEvent(Event.ChangeOutfit(Outfit(
                 Headwear.entries.find { it.name == headwear } ?: Headwear.NONE,
                 prefs.getBoolean("studio", false),
             )))
             onEvent(Event.BreakReminders(prefs.getBoolean("breakReminders", false)))
-            IdleStyle.entries.find { it.name == style }?.let { onEvent(Event.ChangeIdleStyle(it)) }
+
             prefs.getString("address", null)?.let { onEvent(Event.ServerAddressChanged(it)) }
         }
     }

@@ -51,12 +51,16 @@ function VoiceStudio({service,preview,update}){
   </section>
 }
 const names={run_codex_task:"Codex 任务",run_dev_command:"电脑命令",local_time:"查询时间",read_workspace_file:"读取文件",list_workspace_files:"查看目录",open_on_pc:"打开应用"}
+const characters={naiwa:"奶蛙",whale:"DeepSeek 大肥鱼",dragon:"GPT 龙娘"}
 function App(){
+  const [role,choose]=useState(()=>Object.hasOwn(characters,localStorage.getItem("role"))?localStorage.getItem("role"):"naiwa")
+  const title=characters[role]
+  function selectRole(id){choose(id);localStorage.setItem("role",id)}
   const [preview,update]=useState(null)
   const [selected,select]=useState("")
   function openCli(id){select(id);go(6)}
   function stop(id){if(confirm("停止本次 Codex 任务？已完成的修改会保留。"))send("cancel",{id})}
-  const [page,go]=useState(0),[service,S]=useState({type:"starting"}),[clients,C]=useState({}),[tasks,T]=useState([]),[chat,H]=useState([]),[pet,P]=useState({}),[play,animate]=useState(),[memory,M]=useState({items:[]}),[note,N]=useState(""),[auto,A]=useState(false),[mini,B]=useState(false),[warning,W]=useState(""),[copied,copy]=useState(false),[logs,L]=useState([])
+  const [page,go]=useState(0),[service,S]=useState({type:"starting"}),[clients,C]=useState({}),[tasks,T]=useState([]),[chat,H]=useState([]),[pet,P]=useState({}),[memory,M]=useState({items:[]}),[note,N]=useState(""),[auto,A]=useState(false),[mini,B]=useState(false),[warning,W]=useState(""),[copied,copy]=useState(false),[logs,L]=useState([])
   const peers=[...new Set(Object.values(clients))],connected=peers.length>0,online=service.type==="listening"
   const running=tasks.filter(t=>t.status==="running").length
   const jobs=tasks.filter(t=>t.name==="run_codex_task")
@@ -66,6 +70,7 @@ function App(){
       const time=new Date().toLocaleTimeString("zh-CN",{hour12:false})
       function log(msg){L(old=>[time+"   "+msg,...old].slice(0,100))}
       switch(e.type){
+        case "character":if(Object.hasOwn(characters,e.id))choose(e.id);break
         case "audition":update(e);break
         case "starting": update(null);W("");S(e);break
         case "listening":S(e);log("已监听 "+e.address);break
@@ -77,7 +82,7 @@ function App(){
           P(old=>connectionKey(old)===connectionKey(e)?{}:old)
           log("连接已结束 "+e.peer)
           T(old=>offlineTasks(old,e));break
-        case "transcript": H(old=>[{...e,time},...old].slice(0,100));break
+        case "transcript": H(old=>[{...e,time,name:characters[e.character]||"奶蛙"},...old].slice(0,100));break
         case "pet":P(e);break
         case "cli":
         case "tool":T(old=>record(old,e,time));break
@@ -92,7 +97,7 @@ function App(){
     return ()=>window.chrome.webview.removeEventListener("message",receive)
   },[])
   useEffect(()=>{if(page===3&&service.memory)send("facts")},[page,service,chat])
-  const avatar=<Avatar pet={pet} play={play}/>
+  const avatar=<Avatar key={role} modelFile={role==="naiwa"?"avatar.glb":role+".glb"} pet={pet}/>
   const button=<button className="primary" disabled={service.type==="starting"} onClick={()=>{
     if(!online||(!connected&&!running)||confirm("停止服务会断开头显并中断任务，确定继续吗？"))send(online?"stop":"start")
   }}><Power/>{online?"停止服务":"启动服务"}</button>
@@ -113,7 +118,7 @@ function App(){
   }
   const empty=<div className="empty"><Layers size={30}/><b>还没有任务</b><span>连上头显后，试着问「现在几点了？」</span></div>
   if(mini)return <div className="mini"><button onClick={()=>send("mini")}><ChevronLeft/>控制台</button>{avatar}
-    {live?<button className="caption" onClick={()=>{openCli(live.id);send("mini")}}>Codex · {live.stage||"执行中"}</button>:<b>奶蛙 · {connected?"已连接":status[service.type]}</b>}</div>
+    {live?<button className="caption" onClick={()=>{openCli(live.id);send("mini")}}>Codex · {live.stage||"执行中"}</button>:<b>{title} · {connected?"已连接":status[service.type]}</b>}</div>
   return <><aside><div className="brand"><img src="companion.png" alt=""/><div>VR Agent<small>Companion</small></div></div>
    {[0,1,2,6,3,4,5].map(i=>{const [name,Icon]=pages[i];return <button key={i} className={page===i?"selected":""} onClick={()=>i===6?openCli(live?.id||jobs[0]?.id):go(i)}><Icon/>{name}{i===2&&running>0&&<small>{running}</small>}{i===6&&live&&<Radio/>}</button>})}
    <div className="bottom"><button onClick={()=>send("mini")}><PictureInPicture2/>迷你窗口</button><small>Windows · v{version}</small></div></aside>
@@ -127,7 +132,7 @@ function App(){
         <h2>{connected?"已连接头显":online?"等待头显连接":status[service.type]}</h2>
         <p>{connected?peers.join(" · "):online?"在同一局域网的头显中输入下方地址":service.type==="starting"?"正在检查网络并载入本地模型…":"启动后即可在头显中连接这台电脑"}</p>
         {online&&<button className="ip" onClick={async()=>{try{await navigator.clipboard.writeText(service.address);copy(true);setTimeout(()=>copy(false),1800)}catch{W("请手动复制地址")}}}><Wifi/>{service.address}{copied?<Check/>:<Copy/>}</button>}{!online&&button}</div>
-        <button className="name" onClick={()=>go(4)}>奶蛙 <ArrowUpRight/></button>
+        <button className="name" onClick={()=>go(4)}>{title} <ArrowUpRight/></button>
       </section>
       <div className="split"><section><h3>最近任务<button onClick={()=>go(2)}>全部任务 <ChevronRight/></button></h3>{tasks.length?tasks.slice(0,4).map(t=>task(t,false)):empty}</section>
       <section><h3>服务组件<button onClick={()=>go(5)}><Settings/></button></h3>
@@ -135,7 +140,7 @@ function App(){
     </>}
     {page===1&&<section><h3>本次运行的对话<button onClick={()=>H([])}>清除显示</button></h3>
     {!chat.length&&<p>连接头显后，这里会同步显示最近 100 条对话。</p>}
-    {chat.map((x,i)=><article key={i}><time>{x.time}</time><b>{({user:"你",agent:"奶蛙",system:"系统"})[x.role]||x.role}</b><pre>{x.text}</pre></article>)}</section>}
+    {chat.map((x,i)=><article key={i}><time>{x.time}</time><b>{({user:"你",agent:x.name,system:"系统"})[x.role]||x.role}</b><pre>{x.text}</pre></article>)}</section>}
     {page===2&&<section><h3>任务记录 <small>{running} 个执行中</small></h3>{tasks.length?tasks.map(t=>task(t,true)):empty}</section>}
     {page===3&&<section><h3>项目记忆 <small>{memory.items.length} / 20</small></h3>
     {!service.memory?<p>请先启动本地 Agent 服务。</p>:<>
@@ -143,7 +148,7 @@ function App(){
      <form onSubmit={e=>{e.preventDefault();if(note.trim()){send("remember",{text:note});N("")}}}><input maxLength={200} value={note} onChange={e=>N(e.target.value)} placeholder="例如，我喜欢简短的回答"/><button className="primary"><Plus/>记住</button></form>
      <p>仅保留最近 20 条，添加第 21 条时会移除最早的一条。</p>
      {memory.items.map(x=><div className="line fact" key={x}>{x}<button title="忘掉" onClick={()=>confirm("忘掉这条记忆？")&&send("forget",{text:x})}><Trash2/></button></div>)}</>}</section>}
-    {page===4&&<section className="character"><h3>奶蛙<button onClick={()=>send("mini")}><PictureInPicture2/>迷你窗口</button></h3>{avatar}<p>在电脑上预览动作</p><div className="actions">{Object.entries({wave:"招手",clap:"鼓掌",gaga:"嘎嘎滴辣虾",dance:"跳舞",work:"工作",hug:"抱抱",disco:"蹦迪"}).map(([name,title])=><button key={name} onClick={()=>animate({name})}>{title}</button>)}</div></section>}
+    {page===4&&<section className="character"><h3><select aria-label="预览角色" value={role} onChange={e=>selectRole(e.target.value)}>{Object.entries(characters).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select><button onClick={()=>send("mini")}><PictureInPicture2/>迷你窗口</button></h3>{avatar}<p>头显「角色」页可切换对话角色，动作随对话自动变化。</p></section>}
     {page===5&&<><section><h3>电脑服务{button}</h3><p>{service.address||status[service.type]} · 仅在可信专用网络中使用，连接方可操作电脑。</p>
      <label><input type="checkbox" checked={auto} onChange={e=>send("autorun",{enabled:e.target.checked})}/>登录 Windows 后自动在托盘启动</label>
      <p>关闭窗口后服务继续运行。要完全退出，请右键点击系统托盘图标。</p></section>

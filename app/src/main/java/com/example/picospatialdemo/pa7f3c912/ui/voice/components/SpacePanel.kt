@@ -106,7 +106,7 @@ internal fun SpacePanel(state: VoiceUiState, modifier: Modifier, send: (String, 
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("窗口视角 · ${state.viewpoint}     场景 · " +
-            if (state.outfit.studio) "迷你工作室" else "悬浮舞台", style = PicoTheme.typography.labelMedium)
+            if (state.role.id == "naiwa" && state.outfit.studio) "迷你工作室" else "悬浮舞台", style = PicoTheme.typography.labelMedium)
         Text("空间看图", style = PicoTheme.typography.titleMedium)
         Text("选择房间照片或屏幕截图。本机先分析明暗，确认发送后才交给视觉模型。",
             style = PicoTheme.typography.bodyMediumMultiline, color = colors.labelSecondary)

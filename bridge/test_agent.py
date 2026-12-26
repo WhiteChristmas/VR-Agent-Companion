@@ -20,6 +20,26 @@ from workspace_tools import execute_tool, tool_declarations
 
 
 class AgentTest(unittest.IsolatedAsyncioTestCase):
+    async def test_character_selection_is_scoped_and_resets_history(self):
+        for key, phrase in (("whale", "深海"), ("dragon", "小龙"), ("naiwa", SIGNATURE)):
+            self.agent.history.append(("user", "旧角色"))
+            await self.agent.select_character(key)
+            self.assertFalse(self.agent.history)
+            await self.agent.respond("说口头禅")
+            self.assertIn(phrase, self.speaker.synthesize.await_args.args[0])
+        await self.agent.select_character("invalid")
+        self.assertEqual("naiwa", self.agent.character)
+        self.brain.answer.assert_not_called()
+
+    async def test_personalities_react_without_cloud_or_mixed_signatures(self):
+        for key, trait in (("whale", "白米饭"), ("dragon", "尾巴"), ("naiwa", "肚皮")):
+            await self.agent.select_character(key)
+            await self.agent.respond("你真棒")
+            self.assertIn(trait, self.speaker.synthesize.await_args.args[0])
+            await self.agent.respond("跳舞")
+            self.assertEqual(key == "naiwa", SIGNATURE in self.speaker.synthesize.await_args.args[0])
+        self.brain.answer.assert_not_called()
+
     async def test_stop_ends_model_turn_without_retry(self):
         started = asyncio.Event()
 
