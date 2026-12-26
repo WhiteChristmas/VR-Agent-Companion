@@ -74,6 +74,7 @@ function Approval({request,count}){
 function App(){
   const [pending,setPending]=useState([])
   const [role,choose]=useState(()=>Object.hasOwn(characters,localStorage.getItem("role"))?localStorage.getItem("role"):"naiwa")
+  const [portrait,setPortrait]=useState(false)
   const title=characters[role]
   function selectRole(id){choose(id);localStorage.setItem("role",id)}
   const [latency,measure]=useState(null)
@@ -120,7 +121,7 @@ function App(){
     return ()=>window.chrome.webview.removeEventListener("message",receive)
   },[])
   useEffect(()=>{if(page===3&&service.memory)send("facts")},[page,service,chat])
-  const avatar=<Avatar key={role} modelFile={role==="naiwa"?"avatar.glb":role+".glb"} pet={pet}/>
+  const avatar=<Avatar key={role} onPortrait={setPortrait} modelFile={role==="naiwa"?"avatar.glb":role+".glb"} pet={pet}/>
   const button=<button className="primary" disabled={service.type==="starting"} onClick={()=>{
     if(!online||(!connected&&!running)||confirm("停止服务会断开头显并中断任务，确定继续吗？"))send(online?"stop":"start")
   }}><Power/>{online?"停止服务":"启动服务"}</button>
@@ -173,7 +174,13 @@ function App(){
      <form onSubmit={e=>{e.preventDefault();if(note.trim()){send("remember",{text:note});N("")}}}><input maxLength={200} value={note} onChange={e=>N(e.target.value)} placeholder="例如，我喜欢简短的回答"/><button className="primary"><Plus/>记住</button></form>
      <p>仅保留最近 20 条，添加第 21 条时会移除最早的一条。</p>
      {memory.items.map(x=><div className="line fact" key={x}>{x}<button title="忘掉" onClick={()=>confirm("忘掉这条记忆？")&&send("forget",{text:x})}><Trash2/></button></div>)}</>}</section>}
-    {page===4&&<section className="character"><h3><select aria-label="预览角色" value={role} onChange={e=>selectRole(e.target.value)}>{Object.entries(characters).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select><button onClick={()=>send("mini")}><PictureInPicture2/>迷你窗口</button></h3>{avatar}<p>头显「角色」页可切换对话角色，动作随对话自动变化。</p></section>}
+    {page===4&&<section className={"character "+role}>
+      <div className="roster"><div role="group" aria-label="预览角色">
+        {Object.entries(characters).map(([id,label])=><button key={id} aria-pressed={role===id} onClick={()=>selectRole(id)}>{label}</button>)}
+      </div><button onClick={()=>send("mini")}><PictureInPicture2/>迷你窗口</button></div>
+      {avatar}
+      <p>{portrait && role!=="naiwa"?(role==="whale"?"鲸鱼娘原型 上善无形 · ":"")+"设计 ZipZipPipe · 3D 改编 AI Girls 3D"+(role==="whale"?" · 自动动作":" · 静态展示"):"在头显「角色」页切换对话角色，动作随对话自动变化。"}</p>
+    </section>}
     {page===5&&<><section><h3>电脑服务{button}</h3><p>{service.address||status[service.type]} · 仅在可信专用网络中使用，连接方可操作电脑。</p>
      <label><input type="checkbox" checked={auto} onChange={e=>send("autorun",{enabled:e.target.checked})}/>登录 Windows 后自动在托盘启动</label>
      <p>关闭窗口后服务继续运行。要完全退出，请右键点击系统托盘图标。</p></section>

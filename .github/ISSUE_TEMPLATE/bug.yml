@@ -1,0 +1,25 @@
+name: 报告问题
+description: 提交可复现的故障，安全问题按 SECURITY.md 私下报告
+title: "[Bug] "
+body:
+  - type: input
+    id: versions
+    attributes:
+      label: 版本与环境
+      description: Windows 客户端、桥接、头显应用版本和设备类型
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 最小复现步骤
+      description: 说明触发场景和复现频率，使用虚构任务或测试数据
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 预期结果与实际结果
+      description: 可附脱敏错误信息，请勿包含凭据、真实对话、个人路径或受限素材
+    validations:
+      required: true

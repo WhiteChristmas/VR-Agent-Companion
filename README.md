@@ -9,6 +9,7 @@
 
 <p align="center">
   <a href="#setup--run">🚀 安装</a> ·
+  <a href="ROADMAP.md">路线图</a> · <a href="DEVELOPMENT.md">开发</a> · <a href="CONTRIBUTING.md">协作</a> · <a href="CHANGELOG.md">版本记录</a> · <a href="SECURITY.md">安全</a> ·
   <a href="#architecture">🧩 架构</a> ·
   <a href="#windows-control-center">🖥️ 电脑端</a> ·
   <a href="#voice-studio">🎙️ 语音工作室</a> ·
@@ -32,6 +33,9 @@ The **PICO Space Pro** client renders the 3D companion and spatial controls in K
 Existing installs keep the same Android application ID, bridge settings, SQLite memory and character assets. The previous launcher still works.
 
 ## Features
+
+**5.3.0** adds optional local portraits of the whale maid and white dragon. The repository keeps the animated originals for installations without local portraits. See [asset credits and conditions](ASSETS.md) and [development instructions](DEVELOPMENT.md). A private build with optional assets must stay local.
+
 
 **5.1.0** adds two original animated companions. Select DeepSeek 大肥鱼 or GPT 龙娘 in the headset 角色 panel. The choice persists locally and selects a per-session persona and signature in Agent mode. Windows follows headset selection and offers a separate preview in 角色. Character names do not switch model providers or the shared TTS voice. Outfits and offline voice clips remain specific to Naiwa.
 

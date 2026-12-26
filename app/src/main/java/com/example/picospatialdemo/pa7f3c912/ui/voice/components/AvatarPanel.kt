@@ -86,8 +86,11 @@ fun MascotStage(
     val assets = LocalContext.current.assets
     val files = remember(assets) { assets.list("").orEmpty().toSet() }
     val variant = if (state.role.id != "naiwa") "${state.role.id}.glb" else "naiwa-animated-${state.outfit.frame.toInt()}.glb"
+    val portrait = "${state.role.id}-portrait.glb"
+    var portraitFailed by remember(portrait) { mutableStateOf(false) }
     var rigFailed by remember(variant) { mutableStateOf(false) }
     val avatar = when {
+        !portraitFailed && portrait in files -> portrait
         !rigFailed && variant in files -> variant
         !rigFailed && RIG in files -> RIG
         "naiwa-refined.glb" in files -> "naiwa-refined.glb"
@@ -140,7 +143,7 @@ fun MascotStage(
 
         MascotModelViewport(
             state = state,
-            onRigError = { rigFailed = true },
+            onRigError = { if (avatar == portrait) portraitFailed = true else rigFailed = true },
             onReact = onReact,
             avatar = avatar,
             canPerform = canPerform || state.preview != null,
@@ -250,12 +253,13 @@ private fun MascotModelViewport(
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isRig = avatar.startsWith("naiwa-animated") || avatar in setOf("whale.glb", "dragon.glb")
+    val isPortrait = avatar.endsWith("-portrait.glb")
+    val isRig = avatar == "whale-portrait.glb" || avatar.startsWith("naiwa-animated") || avatar in setOf("whale.glb", "dragon.glb")
     val act = petAct(state.mood, state.liveSubtitle, clip)
-    var pose by remember { mutableStateOf(Pose()) }
+    var pose by remember(avatar) { mutableStateOf(Pose()) }
     LaunchedEffect(act, avatar) {
         // The rig owns its motion. Keep the old stage transforms for unrigged assets.
-        if (isRig) return@LaunchedEffect
+        if (isRig || isPortrait) return@LaunchedEffect
         val initial = pose
         val start = withFrameNanos { it }
         var previous = -32L
@@ -284,6 +288,7 @@ private fun MascotModelViewport(
                     .rotate3D(pose.roll, RotationAxis3D(0f, 0f, 1f))
                     .rotate3D(pose.pitch, RotationAxis3D(1f, 0f, 0f))
                     .rotate3D((when {
+                        isPortrait -> 0f
                         isRig -> 22.58f
                         avatar == "naiwa-refined.glb" -> 73f
                         else -> 50f
@@ -301,7 +306,7 @@ private fun MascotModelViewport(
             ) { modelState ->
                 when (modelState) {
                     is ModelLoadingState.Loading -> CircularProgressIndicator()
-                    is ModelLoadingState.Error -> if (isRig) {
+                    is ModelLoadingState.Error -> if (isRig || isPortrait) {
                         LaunchedEffect(Unit) {
                             android.util.Log.w("NaiwaRig", "Load failed: ${modelState.reason}")
                             onRigError()

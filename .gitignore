@@ -72,3 +72,6 @@ app/src/main/assets/nailong-laugh.mp3
 /.pico/
 /.pico-setup-resources.*.tmp/
 # <<< pico-cli managed <<<
+
+# Locally prepared noncommercial static portraits
+/app/src/main/assets/*-portrait.glb

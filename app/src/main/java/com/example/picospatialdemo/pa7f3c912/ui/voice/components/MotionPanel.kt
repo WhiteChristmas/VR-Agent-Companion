@@ -27,7 +27,14 @@ internal fun MotionPanel(state: VoiceUiState, send: (Event) -> Unit, modifier: M
             CompanionRole.WHALE -> "大肥鱼 · 爱刨根问底，也爱白米饭。累了就陪你漂一会儿。"
             CompanionRole.DRAGON -> "龙娘 · 嘴硬心软的小研究员。被夸时，尾巴总会先出卖她。"
         }, style = PicoTheme.typography.bodyLarge)
-        Text("动作会随对话、心情和任务进度自动变化。", style = PicoTheme.typography.bodySmall,
+        val assets = androidx.compose.ui.platform.LocalContext.current.assets
+        val portrait = remember(state.role) { "${state.role.id}-portrait.glb" in assets.list("").orEmpty() }
+        val description = when {
+            portrait && state.role == CompanionRole.WHALE -> "自动动作 · 上善无形 / ZipZipPipe / AI Girls 3D"
+            portrait -> "静态 · ZipZipPipe / AI Girls 3D"
+            else -> "动作会随对话、心情和任务进度自动变化。"
+        }
+        Text(description, style = PicoTheme.typography.bodySmall,
             color = colors.labelSecondary)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("拖动调整位置 · 双击回中 · 长按抱抱", style = PicoTheme.typography.bodySmall,

@@ -17,10 +17,15 @@ if (!(Test-Path node_modules/.bin/esbuild.cmd)) {
 npm.cmd run build
 if ($LASTEXITCODE) { throw 'UI build failed' }
 Copy-Item index.html build/ui
-Copy-Item ../app/src/main/assets/whale.glb,../app/src/main/assets/dragon.glb build/ui
+foreach ($role in "whale","dragon") {
+    $portrait = "../app/src/main/assets/$role-portrait.glb"
+    $model = if (Test-Path $portrait) { $portrait } else { "../app/src/main/assets/$role.glb" }
+    Copy-Item $model "build/ui/$role.glb"
+}
 & "$PSScriptRoot/build-icon.ps1"
 $asset = '../app/src/main/assets/naiwa-animated.glb'
-if (Test-Path $asset) { Copy-Item $asset build/ui/avatar.glb }
+if (!(Test-Path $asset)) { $asset = '../app/src/main/assets/naiwa.glb' }
+Copy-Item $asset build/ui/avatar.glb
 & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /win32icon:build/companion.ico /out:build/VRCompanion.exe /r:System.Web.Extensions.dll /r:build/Microsoft.Web.WebView2.Core.dll /r:build/Microsoft.Web.WebView2.WinForms.dll Companion.cs
 if ($LASTEXITCODE) { throw 'Desktop build failed' }
 # Older shortcuts referenced desktop/companion.ico, which moved into build/.

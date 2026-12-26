@@ -1,0 +1,25 @@
+name: 功能建议
+description: 描述场景与可验证的目标
+title: "[Feature] "
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: 谁在什么场景遇到了什么困难？
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 怎么判断已经解决？
+      description: 给出一个成功场景和一个异常场景
+    validations:
+      required: true
+  - type: input
+    id: roadmap
+    attributes:
+      label: 关联的路线图编号或 Issue
+  - type: textarea
+    id: constraints
+    attributes:
+      label: 设备、隐私、权限和兼容性影响
