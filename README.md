@@ -207,7 +207,7 @@ Rebuild the local GLB with the command below before packaging. In **角色**, sw
 
 ### V2.4 · Memory controls and optional reminders
 
-In local or agent mode, “暂停记忆” suppresses private facts for the current workspace, device and character. Received shared summaries remain eligible until revoked. “查看记忆” still shows local notes. “恢复记忆” enables sharing again and “记忆状态” reports the setting. This cannot retract previous model requests. Clearing memory also clears the pending reminder, preserving your sharing preference.
+In local or agent mode, “暂停记忆” suppresses private facts and incoming summaries for the current workspace, device and character. Revoke outgoing shares separately. “查看记忆” still shows local notes. “恢复记忆” enables sharing again and “记忆状态” reports the setting. This cannot retract previous model requests. Clearing memory also clears the pending reminder, preserving your sharing preference.
 
 “下次提醒我继续修改动作” stores a single project reminder locally, replacing any previous reminder. The next connection to that project consumes it as a system message. Use “查看下次提醒” or “取消下次提醒” to manage it. Reminders are never treated as executable instructions.
 

@@ -2,6 +2,7 @@
 import asyncio
 import base64
 import copy
+import inspect
 import json
 import os
 import re
@@ -178,36 +179,110 @@ class AgentSession:
         job = self.jobs.register(self) if name == 'run_codex_task' else None
         key = job.key if job else uuid.uuid4().hex
         start = time.monotonic()
+        track_journal = self.journal is not None and name != "local_time"
+        approved = False
+        spawned_pid = None
 
-        async def update(summary, status="running"):
-            if self.journal is not None and name != "local_time":
-                self.journal.record_confirmed(
-                    key, name, summary,
+        if track_journal:
+            self.journal.record_requested(
+                key,
+                name,
+                "等待电脑确认",
+                device_id=self._memory_device_id(),
+                character_id=self.character,
+            )
+
+        def on_audit(stage, detail=""):
+            nonlocal approved
+            if not track_journal:
+                return
+            if stage == "requested":
+                self.journal.record_requested(
+                    key,
+                    name,
+                    detail or "等待电脑确认",
                     device_id=self._memory_device_id(),
                     character_id=self.character,
-                    status=status,
-                    last_evidence=summary,
                 )
+            elif stage == "approved":
+                approved = True
+                self.journal.record_approved(key, detail or "已获电脑确认")
+            elif stage in ("denied", "expired", "cancelled"):
+                self.journal.record_outcome(key, name, stage, detail or "未执行")
+
+        def on_pid(pid):
+            nonlocal spawned_pid
+            if isinstance(pid, int) and pid > 0:
+                spawned_pid = pid
+                if track_journal:
+                    self.journal.record_started(key, name, "正在执行…", process_pid=pid)
+
+        async def update(summary, status="running"):
+            if track_journal:
+                if status == "awaiting_approval":
+                    self.journal.record_requested(
+                        key,
+                        name,
+                        summary,
+                        device_id=self._memory_device_id(),
+                        character_id=self.character,
+                    )
+                elif status == "running":
+                    if approved or spawned_pid is not None:
+                        self.journal.record_started(key, name)
+                else:
+                    # Raw output belongs to the live console only, even on a single line.
+                    outcome = {"done": "已完成", "cancelled": "已取消"}.get(status, "执行失败")
+                    evidence = f"{outcome} · {time.monotonic() - start:.1f}s"
+                    self.journal.record_outcome(key, name, status, evidence,
+                                                last_evidence=evidence, process_pid=spawned_pid)
             if job:
                 return await self.jobs.publish(job, summary, status)
             await self.emit("tool", id=key, name=name, status=status, summary=summary[:600])
 
         try:
             extra = {}
+            if track_journal:
+                sig = inspect.signature(self.execute)
+                params = sig.parameters
+                if "on_audit" in params:
+                    extra["on_audit"] = on_audit
+                if "on_pid" in params:
+                    extra["on_pid"] = on_pid
             if job:
                 await self.jobs.publish(job, "正在准备…", "running", starting=True)
                 extra["on_cli"] = lambda stream, line: self.jobs.record(job, stream, line)
             else:
-                await update("正在准备…")
+                await self.emit("tool", id=key, name=name, status="awaiting_approval", summary="等待确认…")
                 await self.mood("working")
             result = await self.execute(name, args, self.workspace, on_progress=update, **extra)
         except asyncio.CancelledError:
             if not job or not job.cancel_requested:
+                if track_journal and not approved:
+                    self.journal.record_outcome(key, name, "cancelled", "审批前已取消，未执行。")
                 raise
             await update(f"[{time.monotonic() - start:.1f}s] {STOPPED}", "cancelled")
             return {"cancelled": True}
         except Exception as exc:
             result = {"error": type(exc).__name__}
+        if result.get("denied"):
+            final_status = "expired" if "超时" in str(result.get("error", "")) else "denied"
+            if track_journal:
+                self.journal.record_outcome(
+                    key,
+                    name,
+                    final_status,
+                    f"[{time.monotonic() - start:.1f}s] {result.get('error', '未执行')}",
+                    last_evidence=str(result.get("error", "")),
+                )
+            message = f"[{time.monotonic() - start:.1f}s] {result.get('error', '未执行')}"
+            if job:
+                await self.jobs.publish(job, message, "error")
+            else:
+                await self.emit("tool", id=key, name=name, status="error", summary=message[:600])
+            if not job and not self.listening and (not self.turn or self.turn.done()):
+                await self.mood("working" if len(self.tasks) > 1 else "idle")
+            return result
         error = "error" in result or result.get("exit_code", 0) != 0
         if name != "local_time":
             label = "Codex 任务" if name == "run_codex_task" else "电脑任务"

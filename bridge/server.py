@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import inspect
 import json
 import os
 import time
@@ -93,25 +94,41 @@ async def _emit_progress(on_progress, message: str, status: str = "running") -> 
         await on_progress(message)
 
 
+async def _emit_audit(on_audit, stage: str, detail: str = "") -> None:
+    if not on_audit:
+        return
+    maybe = on_audit(stage, detail)
+    if asyncio.iscoroutine(maybe):
+        await maybe
+
+
 def guarded_executor(ws, desktop, execute):
     """Bind each approval to this socket and one immutable snapshot of the arguments."""
-    async def guarded(name, args, workspace, on_progress=None, **kwargs):
+    async def guarded(name, args, workspace, on_progress=None, on_audit=None, on_pid=None, **kwargs):
         if name != "local_time":
             encoded = json.dumps(args, ensure_ascii=False, allow_nan=False)
             if len(encoded) > 16384:
+                await _emit_audit(on_audit, "denied", "工具参数过长，无法完整确认，未执行。")
                 return {"error": "工具参数过长，无法完整确认，未执行。", "denied": True}
             args = json.loads(encoded)
             if desktop:
+                await _emit_audit(on_audit, "requested", "等待电脑确认")
                 await _emit_progress(on_progress, "等待电脑确认，请在 Windows 客户端查看请求（60 秒）。", "awaiting_approval")
                 error = await desktop.approve(ws, name, args, workspace)
                 if ws.close_code is not None:
                     error = "连接已断开，未执行。"
                 if error:
+                    stage = "expired" if "超时" in error else "denied"
+                    await _emit_audit(on_audit, stage, error)
                     return {"error": error, "denied": True}
+                await _emit_audit(on_audit, "approved", "已获电脑确认")
                 await _emit_progress(on_progress, "已获电脑确认，正在执行…", "running")
             elif (not ws.remote_address or not ip_address(ws.remote_address[0]).is_loopback
                   or getattr(ws, "request", None) and "Origin" in ws.request.headers):
+                await _emit_audit(on_audit, "denied", "请使用 Windows 客户端确认电脑操作，未执行。")
                 return {"error": "请使用 Windows 客户端确认电脑操作，未执行。", "denied": True}
+        if on_pid is not None and "on_pid" in inspect.signature(execute).parameters:
+            kwargs["on_pid"] = on_pid
         return await execute(name, args, workspace, on_progress=on_progress, **kwargs)
     return guarded
 

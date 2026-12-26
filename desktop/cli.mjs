@@ -1,5 +1,5 @@
 // Keep bounded, per-process scrollback.
-export const labels={awaiting_approval:"等待确认",running:"执行中",done:"已完成",cancelled:"已停止",error:"执行失败",unknown:"结果待确认",unverifiable:"无法核实"}
+export const labels={awaiting_approval:"等待确认",running:"执行中",done:"已完成",cancelled:"已停止",denied:"已拒绝",expired:"审批超时",error:"执行失败",unknown:"结果待确认",unverifiable:"无法核实"}
 export const isActiveStatus=status=>status==="running"||status==="awaiting_approval"
 const MAX_CHARS=32*1024*1024, MAX_LINES=20000
 

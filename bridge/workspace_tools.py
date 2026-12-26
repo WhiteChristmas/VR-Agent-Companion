@@ -156,6 +156,7 @@ async def run_streaming_subprocess(
     on_progress: ProgressCallback | None = None,
     codex_prompt: str | None = None,
     on_cli: CliCallback | None = None,
+    on_pid: Callable[[int], Any] | None = None,
 ) -> dict[str, Any]:
     """Run a subprocess asynchronously while streaming live output/progress lines."""
     env = _build_subprocess_env()
@@ -189,6 +190,11 @@ async def run_streaming_subprocess(
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
+    if on_pid and isinstance(proc.pid, int) and proc.pid > 0:
+        with contextlib.suppress(Exception):
+            maybe = on_pid(proc.pid)
+            if asyncio.iscoroutine(maybe):
+                await maybe
 
     async def read_stream(stream: asyncio.StreamReader | None, is_stderr: bool) -> None:
         nonlocal dirty
@@ -329,6 +335,7 @@ async def execute_tool(
     workspace: Path,
     on_progress: ProgressCallback | None = None,
     on_cli: CliCallback | None = None,
+    on_pid: Callable[[int], Any] | None = None,
 ) -> dict[str, Any]:
     """Execute a declared workspace/PC tool and return a JSON-serializable result dict."""
     try:
@@ -371,6 +378,7 @@ async def execute_tool(
                 90,
                 command[:90],
                 on_progress=on_progress,
+                **({"on_pid": on_pid} if on_pid is not None else {}),
             )
 
         if name == "open_on_pc":
@@ -393,6 +401,7 @@ async def execute_tool(
                 on_progress=on_progress,
                 codex_prompt=prompt,
                 on_cli=on_cli,
+                **({"on_pid": on_pid} if on_pid is not None else {}),
             )
 
         if name in EXTENSIONS:

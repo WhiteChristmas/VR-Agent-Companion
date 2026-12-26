@@ -107,7 +107,7 @@ function App(){
   const [page,go]=useState(0),[service,S]=useState({type:"starting"}),[clients,C]=useState({}),[tasks,T]=useState([]),[chat,H]=useState([]),[pet,P]=useState({}),[memory,M]=useState({items:[]}),[note,N]=useState(""),[auto,A]=useState(false),[mini,B]=useState(false),[warning,W]=useState(""),[copied,copy]=useState(false),[logs,L]=useState([])
   const peers=[...new Set(Object.values(clients))],connected=peers.length>0,online=service.type==="listening"
   const running=tasks.filter(t=>isActiveStatus(t.status)).length
-  const jobs=tasks.filter(t=>t.name==="run_codex_task")
+  const jobs=tasks.filter(t=>t.name==="run_codex_task"&&!t.archived)
   const live=jobs.find(t=>isActiveStatus(t.status))
   useEffect(()=>{
     const receive=({data:e})=>{
@@ -138,10 +138,13 @@ function App(){
         case "tool":T(old=>record(old,e,time));break
         case "facts":if(matchesMemoryContext(memoryCtx.current,e))M(e);break
         case "share_preview_result":if(matchesMemoryContext(memoryCtx.current,e))setSharePreview(e.preview||null);break
+        case "task_continuation_prepared":
+          if(e.task)W(`任务「${e.task.name}」已准备继续，重新执行前请在头显端重新发起并完成电脑审批。`);
+          break
         case "task_history":
           T(old=>{
             const seen=new Set(old.map(t=>t.id))
-            const extra=(e.items||[]).filter(t=>!seen.has(t.id)).map(t=>({...t,time:(t.updatedAt||"").slice(0,19).replace("T"," "),started:(t.startedAt||"").slice(0,19).replace("T"," ")}))
+            const extra=(e.items||[]).filter(t=>!seen.has(t.id)).map(t=>({...t,archived:true,time:(t.updatedAt||"").slice(0,19).replace("T"," "),started:(t.startedAt||"").slice(0,19).replace("T"," ")}))
             return extra.length?[...old,...extra].slice(0,100):old
           });break
         case "warning":W(e.message);log(e.message);break
@@ -188,7 +191,7 @@ function App(){
   const systems=[["语音识别",Mic,service.asr],["语音合成",AudioLines,service.voice],["语言模型",Brain,service.model],["电脑工具",Terminal,online?(codexInfo?.available?(codexInfo.version?"Codex "+codexInfo.version:"Codex CLI"):(service.codex?"Codex CLI":"未找到 Codex")):""]]
   function task(t,detail){
     const Icon=t.status==="done"?Check:t.status==="awaiting_approval"?Clock3:t.status==="running"?LoaderCircle:AlertCircle
-    if(t.name==="run_codex_task"){
+    if(t.name==="run_codex_task"&&!t.archived){
       const hint=isActiveStatus(t.status)?t.stage||t.summary:t.summary
       return <div key={t.id} className="line jump" onClick={()=>openCli(t.id)}>
         <i className={t.status}><Terminal/></i>
@@ -197,8 +200,8 @@ function App(){
         <time>{t.started}</time><button className="openCli">查看 CLI</button>
       </div>
     }
-    const row=<div className="line"><i className={t.status}><Icon/></i><b>{names[t.name]||t.name}</b><small>{labels[t.status]}</small><time>{t.time}</time><ChevronRight/></div>
-    return detail?<details key={t.id}><summary>{row}</summary><pre>{t.summary}</pre></details>:<div className="jump" key={t.id} onClick={()=>go(2)}>{row}</div>
+    const row=<div className="line"><i className={t.status}><Icon/></i><b>{names[t.name]||t.name}</b><small>{labels[t.status]||t.status}</small><time>{t.time}</time><ChevronRight/></div>
+    return detail?<details key={t.id}><summary>{row}</summary><pre>{t.summary}</pre>{t.requiresApproval&&<button onClick={()=>send("continue_task",{taskId:t.id,deviceId:t.deviceId||""})}>准备继续（需重新审批）</button>}</details>:<div className="jump" key={t.id} onClick={()=>go(2)}>{row}</div>
   }
   const empty=<div className="empty"><Layers size={30}/><b>还没有任务</b><span>连上头显后，试着问「现在几点了？」</span></div>
   if(mini)return <div className="mini"><button onClick={()=>send("mini")}><ChevronLeft/>控制台</button>{avatar}

@@ -238,6 +238,26 @@ class Desktop:
         elif kind == "task_history":
             if getattr(self.runtime, "journal", None) is not None:
                 publish(type="task_history", items=self.runtime.journal.list_recent())
+        elif kind == "continue_task":
+            journal = getattr(self.runtime, "journal", None)
+            if journal is None:
+                return
+            task_id = data.get("taskId")
+            raw_dev = data.get("deviceId")
+            dev_id = raw_dev if isinstance(raw_dev, str) else ""
+            if not isinstance(task_id, str) or not task_id:
+                publish(type="warning", message="缺少任务 ID，无法准备继续。")
+                return
+            paired = self.pairing.list_devices() if self.pairing is not None else []
+            paired_ids = {item["deviceId"] for item in paired if isinstance(item.get("deviceId"), str)}
+            if dev_id and dev_id not in paired_ids:
+                publish(type="warning", message="任务所属设备无效，无法准备继续。")
+                return
+            prepared = journal.prepare_continuation(task_id, device_id=dev_id)
+            if prepared is None:
+                publish(type="warning", message="未找到可继续的历史任务。")
+                return
+            publish(type="task_continuation_prepared", task=prepared)
         elif kind == "proactive_config":
             if getattr(self.runtime, "proactive", None) is not None:
                 publish(type="proactive_config", config=self.runtime.proactive.config())
