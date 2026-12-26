@@ -222,6 +222,111 @@ class ReleaseGateG1Tests(unittest.IsolatedAsyncioTestCase):
                 await start(a, DEV_A, token_a, "dragon")
                 self.assertEqual("当前上下文：", await ask(a))
 
+    async def test_g1_approval_and_paired_task_recovery(self):
+        class TaskBrain:
+            model = "task-double"
+            system = "助手"
+
+            async def answer(self, history, text, facts, execute):
+                await execute("run_codex_task", {"prompt": text})
+                return "检查结束。"
+
+        started, finish = asyncio.Event(), asyncio.Event()
+
+        async def execute(name, args, workspace, on_progress, on_cli):
+            on_cli("stderr", "owner-only-output")
+            started.set()
+            await asyncio.wait_for(finish.wait(), 10)
+            return {"stdout": "owner-only-result"}
+
+        runner = self.enterContext(patch("runtime.execute_tool", new=AsyncMock(side_effect=execute)))
+        pairing = PairingManager(store=MemoryPairingStore(), timeout=5.0)
+        ssl_ctx = build_pinned_client_ssl_context()
+
+        async def start(ws, device, token):
+            await ws.send(json.dumps(dict(type="start", device_id=device, token=token)))
+            await _recv_until(ws, lambda e: e.get("type") == "status" and e.get("state") == "connected")
+
+        async def tool(ws, status):
+            event = await _recv_until(ws, lambda e: e.get("type") == "tool")
+            self.assertEqual(status, event["status"], event)
+            return event
+
+        async def request(ws, prompt, allow):
+            await ws.send(json.dumps(dict(type="text", text=prompt)))
+            pending = await tool(ws, "awaiting_approval")
+            async with asyncio.timeout(3):
+                while not desktop.approvals:
+                    await asyncio.sleep(0.01)
+            approval = next(e for e in reversed(self.published) if e["type"] == "approval")
+            self.assertEqual(DEV_A, approval["deviceId"])
+            self.assertEqual({"prompt": prompt}, json.loads(approval["arguments"]))
+            runner.assert_not_awaited()
+            desktop.command(dict(type="approval_decision", id=approval["id"], allow=allow))
+            return pending["id"]
+
+        async with self._workspace_server(self.ws_alpha, pairing, MemoryTlsStore()) as (desktop, url):
+            desktop.runtime.brain = TaskBrain()
+            token_a = await self._pair_client(url, desktop, DEV_A, "Headset A")
+            token_b = await self._pair_client(url, desktop, DEV_B, "Headset B")
+            journal = desktop.runtime.journal
+            async with websockets.connect(url, ssl=ssl_ctx) as a:
+                await start(a, DEV_A, token_a)
+                denied = await request(a, "检查第一组样例", False)
+                self.assertEqual(denied, (await tool(a, "error"))["id"])
+                self.assertEqual("denied", journal.get(denied)["status"])
+                self.assertIsNone(journal.get(denied)["startedAt"])
+                runner.assert_not_awaited()
+
+                key = await request(a, "检查第二组样例", True)
+                self.assertEqual(key, (await tool(a, "running"))["id"])
+                await asyncio.wait_for(started.wait(), 3)
+                a.transport.abort()
+
+            async with asyncio.timeout(3):
+                while desktop.runtime.jobs.active[key].owner is not None:
+                    await asyncio.sleep(0.01)
+            resume = json.dumps(dict(type="resume_session", resume_tasks=[key, key]))
+            read = json.dumps(dict(type="cli_read", id=key, mode="stderr", version=-1))
+            async with websockets.connect(url, ssl=ssl_ctx) as b:
+                await start(b, DEV_B, token_b)
+                await b.send(resume)
+                self.assertEqual(key, (await tool(b, "unknown"))["id"])
+                await b.send(json.dumps(dict(type="cli_cancel", id=key)))
+                await b.send(read)
+                for _ in range(2):
+                    reply = await _recv_until(b, lambda e: e.get("type") == "cli")
+                    self.assertEqual(-2, reply["version"])
+                    self.assertNotIn("owner-only", reply["text"])
+
+                async with websockets.connect(url, ssl=ssl_ctx) as restored:
+                    await start(restored, DEV_A, token_a)
+                    await restored.send(resume)
+                    self.assertEqual(key, (await tool(restored, "running"))["id"])
+                    await restored.send(read)
+                    log = await _recv_until(restored, lambda e: e.get("type") == "cli")
+                    self.assertIn("owner-only-output", log["text"])
+                    finish.set()
+                    done = await tool(restored, "done")
+                    self.assertEqual(key, done["id"])
+                    self.assertIn("owner-only-result", done["summary"])
+                    await restored.send(resume)
+                    self.assertEqual(key, (await tool(restored, "done"))["id"])
+
+                async with asyncio.timeout(3):
+                    while key not in desktop.runtime.jobs.finished:
+                        await asyncio.sleep(0.01)
+                await b.send(json.dumps(dict(type="resume_session", resume_consoles=[key])))
+                access = await _recv_until(b, lambda e: e.get("type") == "console_access")
+                self.assertEqual([], access["available"])
+            runner.assert_awaited_once()
+            self.assertEqual({"prompt": "检查第二组样例"}, runner.await_args.args[1])
+            self.assertEqual("done", journal.get(key, device_id=DEV_A)["status"])
+            self.assertIsNone(journal.get(key, device_id=DEV_B))
+            self.assertEqual(2, len(journal.list_recent(device_id=DEV_A)))
+            self.assertFalse(desktop.approvals)
+            self.assertEqual(2, sum(e["type"] == "approval" for e in self.published))
+
     async def test_g1_three_axis_isolation_share_revoke_and_forgetting(self):
         mem_alpha = Memory(self.db_path, self.ws_alpha)
         mem_beta = Memory(self.db_path, self.ws_beta)

@@ -256,7 +256,7 @@ class AgentSession:
                     self.journal.record_outcome(key, name, status, evidence,
                                                 last_evidence=evidence, process_pid=spawned_pid)
             if job:
-                return await self.jobs.publish(job, summary, status)
+                return await self.jobs.publish(job, summary, status, starting=status == "awaiting_approval")
             await self.emit("tool", id=key, name=name, status=status, summary=summary[:600])
 
         try:
@@ -269,7 +269,9 @@ class AgentSession:
                 if "on_pid" in params:
                     extra["on_pid"] = on_pid
             if job:
-                await self.jobs.publish(job, "正在准备…", "running", starting=True)
+                # The desktop guard sends the task ID with its approval prompt.
+                if getattr(self.execute, "requires_approval", False) is not True:
+                    await self.jobs.publish(job, "正在准备…", "running", starting=True)
                 extra["on_cli"] = lambda stream, line: self.jobs.record(job, stream, line)
             else:
                 await self.emit("tool", id=key, name=name, status="awaiting_approval", summary="等待确认…")

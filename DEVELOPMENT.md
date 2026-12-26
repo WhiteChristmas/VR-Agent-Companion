@@ -106,6 +106,8 @@ uv run --frozen --python 3.11 python -m unittest -v test_release_gate_g1 test_pa
 uv run --frozen --python 3.11 python -m unittest -v test_memory_migration test_memory_share test_task_journal test_proactive test_auto_behavior
 ```
 
+任务联调用 `uv run --frozen --python 3.11 python -m unittest -v test_release_gate_g1.ReleaseGateG1Tests.test_g1_approval_and_paired_task_recovery`。两台模拟头显使用同一回环地址和不同配对凭据。第一台发送文字请求，桌面命令处理器先拒绝一项，再批准另一项。检查第一条任务消息为 `awaiting_approval`，批准后才出现 `running`。执行中断开连接，第二台即使持有任务 ID 也不能接管、取消或读日志。原设备通过 `resume_session` 取回进度、控制台输出及最终结果。核对模拟执行器调用次数和临时任务库记录。用例不运行真实命令。
+
 单独复现记忆隔离用 `uv run --frozen --python 3.11 python -m unittest -v test_release_gate_g1.ReleaseGateG1Tests.test_g1_paired_memory_through_desktop_and_headset_messages`。该用例通过本机 WSS 发送头显消息，调用桌面命令处理器，使用临时 SQLite 库和模拟模型。模型回显当前记忆和前几轮对话，便于检测撤销后从历史回复重新带入的内容。测试不操作桌面界面，不连接云端。
 
 桥接每次请求模型前比较可见记忆。上一轮可见的条目消失时，清空该会话传给模型的短期对话历史，避免转述内容残留。只新增条目且旧条目仍可见时保留对话。此处理不会删除已显示的字幕，也无法撤回已经发送的请求。

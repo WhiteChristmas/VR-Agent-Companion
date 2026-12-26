@@ -101,7 +101,7 @@ class CodexJobs:
             if starting:
                 raise ConnectionError("No session to receive task ID")
             return
-        if status != "running":
+        if status not in ("running", "awaiting_approval"):
             owner.last_task = OUTCOMES.get(status, "任务结果未知。")
         sent = False
         try:
@@ -109,7 +109,7 @@ class CodexJobs:
             sent = True
             if starting:
                 await owner.mood("working")
-            elif status != "running" and not owner.listening and (not owner.turn or owner.turn.done()):
+            elif status not in ("running", "awaiting_approval") and not owner.listening and (not owner.turn or owner.turn.done()):
                 await owner.mood("working" if len(owner.tasks) > 1 else "idle")
         except (OSError, ConnectionClosed):
             self.detach(owner)

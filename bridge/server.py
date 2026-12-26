@@ -130,6 +130,7 @@ def guarded_executor(ws, desktop, execute):
         if on_pid is not None and "on_pid" in inspect.signature(execute).parameters:
             kwargs["on_pid"] = on_pid
         return await execute(name, args, workspace, on_progress=on_progress, **kwargs)
+    guarded.requires_approval = desktop is not None
     return guarded
 
 
