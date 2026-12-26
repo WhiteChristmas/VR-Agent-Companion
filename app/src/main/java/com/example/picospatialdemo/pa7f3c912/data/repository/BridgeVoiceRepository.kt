@@ -51,6 +51,13 @@ internal class AudioTurnGuard {
         if (currentTurnId <= blockedUpToTurn) firstChunkAcked = true
     }
 
+    @Synchronized fun reset() {
+        currentTurnId = 0L
+        blockedUpToTurn = -1L
+        turnStartNs = 0L
+        firstChunkAcked = true
+    }
+
     /**
      * Returns `-1L` to drop a stale frame, `>= 0L` (ms delay) for the first accepted frame
      * of a new turn (to send `playback_ack`), or `null` for subsequent frames in the same turn.
@@ -65,13 +72,62 @@ internal class AudioTurnGuard {
     }
 }
 
+/**
+ * Isolates [AudioTurnGuard] per connection identity so late frames, interrupts,
+ * or closes from an older socket never affect the active connection.
+ */
+internal class ConnectionAudioRouter<T : Any> {
+    @Volatile private var activeConnection: T? = null
+    @Volatile private var activeGuard: AudioTurnGuard = AudioTurnGuard()
+
+    @Synchronized fun activate(connection: T): AudioTurnGuard {
+        activeConnection = connection
+        val guard = AudioTurnGuard()
+        activeGuard = guard
+        return guard
+    }
+
+    @Synchronized fun deactivate(connection: T? = null): Boolean {
+        if (connection != null && activeConnection !== connection) return false
+        activeConnection = null
+        activeGuard = AudioTurnGuard()
+        return true
+    }
+
+    @Synchronized fun isActive(connection: T): Boolean = activeConnection === connection
+
+    @Synchronized fun onTurnStart(connection: T, turnId: Long, nowNs: Long): Boolean {
+        if (activeConnection !== connection) return false
+        activeGuard.onTurnStart(turnId, nowNs)
+        return true
+    }
+
+    @Synchronized fun onInterrupt(connection: T, turnId: Long): Boolean {
+        if (activeConnection !== connection) return false
+        activeGuard.onInterrupt(turnId)
+        return true
+    }
+
+    /**
+     * Returns `Pair(turnId, delayMs)` to play and ack the first chunk,
+     * `null` to play a subsequent chunk, or `Pair(-1L, -1L)` to drop stale/foreign audio.
+     */
+    @Synchronized fun onAudioChunk(connection: T, nowNs: Long): Pair<Long, Long>? {
+        if (activeConnection !== connection) return -1L to -1L
+        val delay = activeGuard.acceptAudioChunk(nowNs) ?: return null
+        if (delay == -1L) return -1L to -1L
+        return activeGuard.currentTurnId to delay
+    }
+}
+
 class BridgeVoiceRepository(
     private val audioEngine: VoiceAudioEngine = VoiceAudioEngine(),
     private val pairingStore: PairingStore = InMemoryPairingStore(),
 ) : VoiceAgentRepository {
 
     private val recovery = TaskRecovery()
-    private val audioTurnGuard = AudioTurnGuard()
+    private val connectionLock = Any()
+    private val audioRouter = ConnectionAudioRouter<WebSocket>()
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(6, TimeUnit.SECONDS)
         // Bound a silent HTTP upgrade. OkHttp clears the read timeout after switching to WebSocket.
@@ -144,68 +200,85 @@ class BridgeVoiceRepository(
             httpClient
         }
         val request = Request.Builder().url(url).build()
-        webSocket = client.newWebSocket(
-            request,
-            object : WebSocketListener() {
-                override fun onOpen(webSocket: WebSocket, response: Response) {
-                    if (webSocket !== this@BridgeVoiceRepository.webSocket) return
-                    retryVoice()
-                }
+        synchronized(connectionLock) {
+            val socket = client.newWebSocket(
+                request,
+                object : WebSocketListener() {
+                    override fun onOpen(webSocket: WebSocket, response: Response) {
+                        val active = synchronized(connectionLock) { audioRouter.isActive(webSocket) }
+                        if (!active) return
+                        retryVoice()
+                    }
 
-                override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-                    if (webSocket !== this@BridgeVoiceRepository.webSocket) return
-                    val ackDelay = audioTurnGuard.acceptAudioChunk(System.nanoTime())
-                    if (ackDelay == -1L) return
-                    audioEngine.playPcmChunk(bytes.toByteArray())
-                    if (ackDelay != null && ackDelay >= 0L) {
-                        webSocket.send(
-                            JSONObject()
-                                .put("type", "playback_ack")
-                                .put("turn_id", audioTurnGuard.currentTurnId)
-                                .put("play_delay_ms", ackDelay)
-                                .toString(),
+                    override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                        val ack = audioRouter.onAudioChunk(webSocket, System.nanoTime())
+                        if (ack != null && ack.first == -1L) return
+                        audioEngine.playPcmChunk(bytes.toByteArray())
+                        if (ack != null && ack.second >= 0L) {
+                            webSocket.send(
+                                JSONObject()
+                                    .put("type", "playback_ack")
+                                    .put("turn_id", ack.first)
+                                    .put("play_delay_ms", ack.second)
+                                    .toString(),
+                            )
+                        }
+                    }
+
+                    override fun onMessage(webSocket: WebSocket, text: String) {
+                        if (!audioRouter.isActive(webSocket)) return
+                        handleJsonMessage(webSocket, text)
+                    }
+
+                    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                        if (!audioRouter.isActive(webSocket)) return
+                        webSocket.close(1000, null)
+                    }
+
+                    override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                        val closedActive = synchronized(connectionLock) {
+                            if (!audioRouter.deactivate(webSocket)) false
+                            else {
+                                this@BridgeVoiceRepository.webSocket = null
+                                true
+                            }
+                        }
+                        if (!closedActive) return
+                        audioEngine.stop()
+                        _events.tryEmit(
+                            VoiceBridgeEvent.Status(
+                                ConnectionPhase.DISCONNECTED,
+                                reason.ifBlank { "Disconnected (code $code)" },
+                            ),
                         )
                     }
-                }
 
-                override fun onMessage(webSocket: WebSocket, text: String) {
-                    if (webSocket !== this@BridgeVoiceRepository.webSocket) return
-                    handleJsonMessage(text)
-                }
-
-                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                    webSocket.close(1000, null)
-                }
-
-                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                    if (webSocket !== this@BridgeVoiceRepository.webSocket) return
-                    audioEngine.stop()
-                    this@BridgeVoiceRepository.webSocket = null
-                    _events.tryEmit(
-                        VoiceBridgeEvent.Status(
-                            ConnectionPhase.DISCONNECTED,
-                            reason.ifBlank { "Disconnected (code $code)" },
-                        ),
-                    )
-                }
-
-                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                    if (webSocket !== this@BridgeVoiceRepository.webSocket) return
-                    audioEngine.stop()
-                    this@BridgeVoiceRepository.webSocket = null
-                    _events.tryEmit(
-                        VoiceBridgeEvent.Status(
-                            ConnectionPhase.ERROR,
-                            if (t is SocketTimeoutException) {
-                                "电脑连接超时，请检查端口和语音服务是否正常。"
-                            } else {
-                                "电脑连接失败，请确认语音服务已启动，并检查地址和网络。"
-                            },
-                        ),
-                    )
-                }
-            },
-        )
+                    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                        val failedActive = synchronized(connectionLock) {
+                            if (!audioRouter.deactivate(webSocket)) false
+                            else {
+                                this@BridgeVoiceRepository.webSocket = null
+                                true
+                            }
+                        }
+                        if (!failedActive) return
+                        audioEngine.stop()
+                        _events.tryEmit(
+                            VoiceBridgeEvent.Status(
+                                ConnectionPhase.ERROR,
+                                if (t is SocketTimeoutException) {
+                                    "电脑连接超时，请检查端口和语音服务是否正常。"
+                                } else {
+                                    "电脑连接失败，请确认语音服务已启动，并检查地址和网络。"
+                                },
+                            ),
+                        )
+                    }
+                },
+            )
+            webSocket = socket
+            audioRouter.activate(socket)
+        }
     }
 
     @Volatile private var character = "naiwa"
@@ -246,8 +319,12 @@ class BridgeVoiceRepository(
     }
 
     private fun disconnectInternal(emitDisconnected: Boolean) {
-        val ws = webSocket
-        webSocket = null
+        val ws = synchronized(connectionLock) {
+            val prev = webSocket
+            webSocket = null
+            audioRouter.deactivate()
+            prev
+        }
         if (emitDisconnected) {
             currentUrl = null
             recovery.select(null)
@@ -291,7 +368,7 @@ class BridgeVoiceRepository(
         httpClient.dispatcher.executorService.shutdown()
     }
 
-    private fun handleJsonMessage(raw: String) {
+    private fun handleJsonMessage(socket: WebSocket, raw: String) {
         val json = runCatching { JSONObject(raw) }.getOrNull() ?: return
         when (json.optString("type")) {
             "status" -> {
@@ -474,11 +551,12 @@ class BridgeVoiceRepository(
                 json.optString("action").takeIf { it.isNotBlank() },
             ))
 
-            "audio_turn" -> audioTurnGuard.onTurnStart(json.optLong("turn_id", 0L), System.nanoTime())
+            "audio_turn" -> audioRouter.onTurnStart(socket, json.optLong("turn_id", 0L), System.nanoTime())
 
             "interrupt" -> {
-                audioTurnGuard.onInterrupt(json.optLong("turn_id", 0L))
-                audioEngine.clearPlayback()
+                if (audioRouter.onInterrupt(socket, json.optLong("turn_id", 0L))) {
+                    audioEngine.clearPlayback()
+                }
             }
         }
     }

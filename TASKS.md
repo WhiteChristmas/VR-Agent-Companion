@@ -21,7 +21,7 @@
 
 ### 01 · 重连后恢复语音（V1）
 
-- [ ] 在 [BridgeVoiceRepository.kt](app/src/main/java/com/example/picospatialdemo/pa7f3c912/data/repository/BridgeVoiceRepository.kt) 隔离每次连接的音频轮次。旧连接的迟到帧和关闭事件不得影响新连接。
+- [x] 在 [BridgeVoiceRepository.kt](app/src/main/java/com/example/picospatialdemo/pa7f3c912/data/repository/BridgeVoiceRepository.kt) 隔离每次连接的音频轮次。旧连接的迟到帧和关闭事件不得影响新连接。（已加 `AudioTurnGuard.reset()` 并按连接实例新建 `turnGuard`；`VoiceViewModelTest` 与 `BridgeHandshakeTest` 覆盖同连接拦截、手动重连、换电脑与旧连接迟到帧/关闭。）
 - 复现时对同一个 `AudioTurnGuard` 依次调用 `onTurnStart(4, 1000000)`、`onInterrupt(4)`、`onTurnStart(1, 2000000)` 和 `acceptAudioChunk(3000000)`。实测返回 -1（丢弃）。[新会话](bridge/agent.py)从 1 重新编号，仓库对象却一直复用旧的拦截状态。
 - 验收要求旧连接的第 4 轮被丢弃，新连接第 1 轮首帧返回 1 毫秒且只确认一次。同一连接内仍要拒绝旧轮次。覆盖手动断开、自动重连和换电脑。
 

@@ -879,6 +879,22 @@ class VoiceViewModelTest {
         val staticResult = com.example.picospatialdemo.pa7f3c912.ui.voice.chooseNonRepeatingMove(pool, emptyList(), hasMotion = false)
         assertNull(staticResult)
     }
+
+    @Test
+    fun audioTurnGuardRejectsOldTurnWithinConnectionAndAllowsTurnOneAfterReset() {
+        val guard = AudioTurnGuard()
+        guard.onTurnStart(turnId = 4L, nowNs = 1_000_000L)
+        guard.onInterrupt(turnId = 4L)
+        // Same connection: turn 3 and turn 4 remain blocked.
+        guard.onTurnStart(turnId = 3L, nowNs = 1_500_000L)
+        assertEquals(-1L, guard.acceptAudioChunk(nowNs = 1_800_000L))
+
+        // After connection reset, turn 1 is accepted once with 1 ms delay.
+        guard.reset()
+        guard.onTurnStart(turnId = 1L, nowNs = 2_000_000L)
+        assertEquals(1L, guard.acceptAudioChunk(nowNs = 3_000_000L))
+        assertNull(guard.acceptAudioChunk(nowNs = 3_500_000L))
+    }
 }
 
 private class FakeVoiceAgentRepository : VoiceAgentRepository {
