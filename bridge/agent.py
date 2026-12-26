@@ -71,7 +71,7 @@ REACTIONS = {
 
 
 class AgentSession:
-    def __init__(self, ws, workspace, brain, speaker, recognizer, memory, execute, jobs=None):
+    def __init__(self, ws, workspace, brain, speaker, recognizer, memory, execute, jobs=None, *, journal=None):
         self.ws = ws
         self.workspace = workspace
         self.brain = brain
@@ -79,6 +79,7 @@ class AgentSession:
         self.speaker = speaker
         self.recognizer = recognizer
         self.memory = memory
+        self.journal = journal
         self.execute = execute
         self.history = deque(maxlen=12)
         self.jobs = jobs or CodexJobs()
@@ -173,6 +174,14 @@ class AgentSession:
         start = time.monotonic()
 
         async def update(summary, status="running"):
+            if self.journal is not None and name != "local_time":
+                self.journal.record_confirmed(
+                    key, name, summary,
+                    device_id=self._memory_device_id(),
+                    character_id=self.character,
+                    status=status,
+                    last_evidence=summary,
+                )
             if job:
                 return await self.jobs.publish(job, summary, status)
             await self.emit("tool", id=key, name=name, status=status, summary=summary[:600])

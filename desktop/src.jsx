@@ -136,6 +136,12 @@ function App(){
         case "tool":T(old=>record(old,e,time));break
         case "facts":M(e);break
         case "share_preview_result":setSharePreview(e.preview||null);break
+        case "task_history":
+          T(old=>{
+            const seen=new Set(old.map(t=>t.id))
+            const extra=(e.items||[]).filter(t=>!seen.has(t.id)).map(t=>({...t,time:(t.updatedAt||"").slice(0,19).replace("T"," "),started:(t.startedAt||"").slice(0,19).replace("T"," ")}))
+            return extra.length?[...old,...extra].slice(0,100):old
+          });break
         case "warning":W(e.message);log(e.message);break
         case "autorun":A(e.enabled);break
         case "compact":B(e.enabled);break

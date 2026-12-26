@@ -169,6 +169,8 @@ class Desktop:
                 speed=getattr(runtime.speaker, "speed", 1.0) if runtime else 1.0,
                 preset=os.getenv("NAIWA_VOICE", "").strip() or "Puck")
         self.publish_devices()
+        if runtime is not None and getattr(runtime, "journal", None) is not None:
+            publish(type="task_history", items=runtime.journal.list_recent())
 
     async def preview_voice(self, speaker):
         line = PREVIEW
@@ -231,6 +233,9 @@ class Desktop:
             job = self.runtime.jobs.active.get(data.get("id"))
             if job:
                 job.cancel()
+        elif kind == "task_history":
+            if getattr(self.runtime, "journal", None) is not None:
+                publish(type="task_history", items=self.runtime.journal.list_recent())
         elif kind in ("tune", "audition"):
             speaker = self.runtime.speaker
             provider = data.get("voice")
