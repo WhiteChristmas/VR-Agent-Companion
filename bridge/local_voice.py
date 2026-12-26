@@ -27,8 +27,43 @@ class LocalVoice:
         self.lock = asyncio.Lock()
         self.process = self.engine = self.idle = None
         self.peak_mib = None
+        self.resident = False
+        self.pending = set()
+
+    def _track(self, coro):
+        task = asyncio.create_task(coro)
+        self.pending.add(task)
+        task.add_done_callback(self.pending.discard)
+        return task
+
+    def configure(self, provider):
+        keep = provider == "cosy" and os.getenv("NAIWA_KEEP_WARM", "1") != "0"
+        if keep == self.resident:
+            return
+        self.resident = keep
+        self._track(self._prepare())
+
+    async def _prepare(self):
+        if not self.resident:
+            async with self.lock:
+                if not self.resident and self.engine == "cosy":
+                    await self._stop()
+            return
+        try:
+            async for _ in self._frames("cosy", "你好。", "vivian"):
+                pass
+        except Exception as exc:
+            print(f"CosyVoice warmup failed ({type(exc).__name__})", flush=True)
 
     async def close(self):
+        self.resident = False
+        tasks = list(self.pending)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        await self._stop()
+
+    async def _stop(self):
         if self.idle:
             self.idle.cancel()
             self.idle = None
@@ -53,7 +88,7 @@ class LocalVoice:
             self.idle = None
         if self.engine == engine and self.process.returncode is None:
             return self.process
-        await self.close()
+        await self._stop()
         env = {k: v for k, v in os.environ.items() if k.upper() in {
             "SYSTEMROOT", "WINDIR", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP",
             "PATH", "PATHEXT", "CUDA_PATH", "COMSPEC", "PROGRAMFILES", "PROGRAMDATA"}}
@@ -67,7 +102,40 @@ class LocalVoice:
         self.engine = engine
         return self.process
 
-    async def chunks(self, engine, text, preset="vivian"):
+    def chunks(self, engine, text, preset="vivian"):
+        if engine == "cosy" and self.resident:
+            return self._buffered(text, preset)
+        return self._frames(engine, text, preset)
+
+    async def _buffered(self, text, preset):
+        # Each request has its own bounded-by-MAX_BYTES stream. A detached
+        # reader must finish the frame trailer before the next writer starts.
+        queue = asyncio.Queue()
+        started = asyncio.Event()
+
+        async def read():
+            try:
+                async for data in self._frames("cosy", text, preset, started):
+                    queue.put_nowait(data)
+            except Exception as exc:
+                queue.put_nowait(exc)
+            finally:
+                queue.put_nowait(None)
+
+        task = self._track(read())
+        try:
+            while (part := await queue.get()) is not None:
+                if isinstance(part, Exception):
+                    raise part
+                yield part
+        finally:
+            if not started.is_set():
+                task.cancel()  # No request sent. Don't synthesize an abandoned turn.
+            elif not task.done():
+                deadline = asyncio.get_running_loop().call_later(10, task.cancel)
+                task.add_done_callback(lambda _: deadline.cancel())
+
+    async def _frames(self, engine, text, preset, started=None):
         if engine not in ENGINES or preset not in PRESETS or not 0 < len(text) <= 500:
             raise ValueError("Invalid synthesis request")
         async with self.lock:
@@ -75,6 +143,8 @@ class LocalVoice:
             complete = False
             try:
                 proc = await self._open(engine)
+                if started is not None:
+                    started.set()
                 proc.stdin.write(json.dumps(dict(text=text, preset=preset)).encode() + b"\n")
                 await proc.stdin.drain()
                 total = 0
@@ -95,8 +165,8 @@ class LocalVoice:
             finally:
                 if not complete:
                     # A cancelled request must never leak stale audio into another turn.
-                    await self.close()
-                else:
+                    await self._stop()
+                elif engine != "cosy" or not self.resident:
                     self.idle = asyncio.get_running_loop().call_later(180, self._expire)
 
     def _expire(self):
@@ -105,4 +175,4 @@ class LocalVoice:
 
     async def _release_idle(self):
         if not self.lock.locked() and self.idle and self.idle.when() <= asyncio.get_running_loop().time():
-            await self.close()
+            await self._stop()

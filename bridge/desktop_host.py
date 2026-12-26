@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 
 from server import BRIDGE_DIR, DEFAULT_WORKSPACE, serve
 from local_voice import ENGINES, PRESETS, PREVIEW, installed
-from speech import prepare_pcm_for_playback, windows_speech, character_voice, voice_tone
+from speech import Speaker, prepare_pcm_for_playback, windows_speech, character_voice, voice_tone
 
 
 def audition(pcm):
@@ -46,6 +46,10 @@ class ObservedSocket:
         self.character = "naiwa"
         self.peer = str(socket.remote_address[0])
         self.connection_id = uuid4().hex
+
+    def timing(self, asr, thinking, synthesis):
+        publish(type="timing", asr=asr, thinking=thinking, synthesis=synthesis,
+                total=(asr or 0) + thinking + synthesis)
 
     def __aiter__(self):
         return self.socket.__aiter__()
@@ -155,6 +159,8 @@ class Desktop:
             if kind == "audition":
                 self.preview = asyncio.create_task(self.preview_voice(speaker))
                 return
+            if isinstance(speaker, Speaker):
+                speaker.gpu.configure(speaker.provider)
             for key, value in (("preset", data.get("preset")), ("model", data.get("model"))):
                 if isinstance(value, str) and 0 < len(value.strip()) <= 128 and value.isprintable():
                     if key == "preset":

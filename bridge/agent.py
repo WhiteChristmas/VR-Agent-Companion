@@ -13,6 +13,7 @@ from collections import deque
 from commands import (
     GESTURES, HELP, PERFORMANCES, gesture_sequence, local_reply, normalize_cue, pet_reply, reply_gesture,
 )
+from brain import Brain
 from jobs import CodexJobs, STOPPED
 from speech import Endpoint, play_reply
 from voice_turns import WakeGate, synthesize_ahead
@@ -103,6 +104,7 @@ class AgentSession:
     async def recognize_wake(self):
         while True:
             samples = await self.wake_queue.get()
+            heard_at = time.monotonic()
             try:
                 text = await asyncio.to_thread(self.recognizer.recognize, samples)
             except Exception:
@@ -113,7 +115,7 @@ class AgentSession:
                 continue
             await self.interrupt()
             if request:
-                self.turn = asyncio.create_task(self.respond(text=request))
+                self.turn = asyncio.create_task(self.respond(text=request, heard_at=heard_at))
             else:
                 self.turn = asyncio.create_task(self.await_command())
 
@@ -183,7 +185,58 @@ class AgentSession:
             await self.mood("working" if len(self.tasks) > 1 else "idle")
         return result
 
-    async def respond(self, text="", samples=None):
+    async def respond(self, text="", samples=None, heard_at=None):
+        start = heard_at or time.monotonic()
+        spoken = samples is not None or heard_at is not None
+        lead = None
+        prefix = ""
+        first = False
+        speaking = False
+
+        async def stop_lead():
+            nonlocal lead, prefix
+            if lead is not None:
+                lead.cancel()
+                await asyncio.gather(lead, return_exceptions=True)
+                lead, prefix = None, ""
+
+        async def send_audio(frame):
+            nonlocal first
+            await self.ws.send(frame)
+            if not first:
+                first = True
+                if hasattr(type(self.ws), "timing"):
+                    self.ws.timing(round((recognized - start)*1000) if spoken else None,
+                                   round((synthesis - recognized)*1000),
+                                   round((time.monotonic() - synthesis)*1000))
+
+        async def speak(line, local):
+            nonlocal speaking
+            async with aclosing(synthesize_ahead(self.speaker, line, local)) as stream:
+                async for audio in stream:
+                    if not speaking:
+                        gesture = reply_gesture(line)
+                        if gesture:
+                            await self.emit("pet", state="speaking", action=gesture)
+                        else:
+                            await self.mood("speaking")
+                        speaking = True
+                    await play_reply(audio, send_audio)
+
+        def on_text(partial):
+            nonlocal lead, prefix, synthesis
+            if lead is not None:
+                return
+            match = re.match(r"[^。！？!?<>【】\[\]\x60*#\n]{6,70}[。！？!?]", partial.strip())
+            if not match:
+                return
+            line = match.group()
+            if final_reply(line, []) != line or re.search(r"任务|执行|打开|修改|提交|启动|完成|命令|https?://", line):
+                return
+            prefix = line
+            synthesis = time.monotonic()
+            lead = asyncio.create_task(speak(line, False))
+
         try:
             if samples is not None:
                 await self.mood("recognizing")
@@ -194,6 +247,7 @@ class AgentSession:
                     return
             if not text:
                 return
+            recognized = time.monotonic()
             await self.emit("transcript", role="user", text=text)
             if normalize_cue(text) in ("停止表演", "停止动作", "别跳了", "/stop"):
                 await self.emit("transcript", role="agent", text="好，停下啦。")
@@ -249,6 +303,7 @@ class AgentSession:
                 outcomes = []
 
                 async def execute_turn(name, args):
+                    await stop_lead()
                     result = await self.run_tool(name, args)
                     if name == "run_codex_task" and result.get("cancelled"):
                         raise TaskStopped
@@ -264,7 +319,11 @@ class AgentSession:
                         _, marker, rules = brain.system.partition("处理电脑任务时")
                         brain.system = (f"你是 VR Agent Companion 的{persona[0]}。{persona[1]}口头禅是{persona[2]}\n"
                                         + (marker + rules if marker else brain.system))
-                    reply = await brain.answer(self.history, text, facts, execute_turn)
+                    options = {}
+                    if (isinstance(brain, Brain) and not brain.endpoint and self.speaker.provider == "cosy"
+                            and not re.search(r"任务|执行|打开|修改|提交|启动|命令|文件|项目|codex", text, re.I)):
+                        options["on_text"] = on_text
+                    reply = await brain.answer(self.history, text, facts, execute_turn, **options)
                 except TaskStopped:
                     reply = STOPPED
                     local = True
@@ -278,21 +337,19 @@ class AgentSession:
                 if not reply:
                     raise ValueError("Empty model response")
                 self.history.extend([("user", text), ("assistant", reply)])
+            if prefix and not reply.startswith(prefix):
+                await stop_lead()
             await self.emit("transcript", role="agent", text=reply)
-            await self.mood("happy")
-            # Keep memory operations local. Never submit saved notes to cloud TTS.
+            if not speaking:
+                await self.mood("happy")
             try:
-                speaking = False
-                async with aclosing(synthesize_ahead(self.speaker, reply, local)) as stream:
-                    async for audio in stream:
-                        if not speaking:
-                            gesture = reply_gesture(reply)
-                            if gesture:
-                                await self.emit("pet", state="speaking", action=gesture)
-                            else:
-                                await self.mood("speaking")
-                            speaking = True
-                        await play_reply(audio, self.ws.send)
+                if lead is not None:
+                    await lead
+                else:
+                    synthesis = time.monotonic()
+                remainder = reply[len(prefix):].strip()
+                if remainder:
+                    await speak(remainder, local)
                 if performance and not speaking:
                     await self.mood("speaking")
                     await asyncio.sleep(2.2)
@@ -307,6 +364,7 @@ class AgentSession:
             await self.emit("transcript", role="system", text="这次处理失败了，请检查模型服务。已执行的任务不会自动重跑。")
             await asyncio.sleep(1)
         finally:
+            await stop_lead()
             if self.started:
                 await self.mood("working" if self.tasks else "idle")
 

@@ -40,6 +40,47 @@ class AgentTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(key == "naiwa", SIGNATURE in self.speaker.synthesize.await_args.args[0])
         self.brain.answer.assert_not_called()
 
+    async def test_first_sentence_plays_before_last_without_repeating_or_speaking_thoughts(self):
+        from google.genai import types
+        from desktop_host import ObservedSocket
+        sent = asyncio.Event()
+        client = AsyncMock()
+        first = "今天的晚霞真好看。"
+        last = "我们去散步吧！"
+
+        async def chunks():
+            for text, hidden in [("隐藏内容。", True), (first[:3], False), (first[3:], False), (last, False)]:
+                if text == last:
+                    await asyncio.wait_for(sent.wait(), 2)
+                part = types.Part(text=text, thought=hidden)
+                yield types.GenerateContentResponse(candidates=[types.Candidate(content=types.Content(parts=[part]))])
+
+        async def send(data):
+            if isinstance(data, bytes):
+                sent.set()
+
+        self.ws.remote_address = ("127.0.0.1", 1)
+        self.ws.send.side_effect = send
+        self.agent.ws = ObservedSocket(self.ws)
+        self.agent.brain = Brain(client, "system", tool_declarations())
+        self.agent.brain.endpoint = ""
+        self.agent.speaker.provider = "cosy"
+        voiced = []
+
+        async def synthesize(line):
+            voiced.append(line)
+            yield bytes(4800)
+
+        self.agent.speaker.neural = synthesize
+        client.aio.models.generate_content_stream.return_value = chunks()
+        with patch("desktop_host.publish") as publish:
+            await self.agent.respond("窗外怎么样")
+        self.assertEqual([first, last], voiced)
+        self.assertEqual(first + last, self.agent.history[-1][1])
+        timing, = [c.kwargs for c in publish.call_args_list if c.kwargs["type"] == "timing"]
+        self.assertIsNone(timing["asr"])
+        self.assertEqual(timing["total"], timing["thinking"] + timing["synthesis"])
+
     async def test_stop_ends_model_turn_without_retry(self):
         started = asyncio.Event()
 

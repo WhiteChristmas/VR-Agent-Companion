@@ -56,6 +56,7 @@ function App(){
   const [role,choose]=useState(()=>Object.hasOwn(characters,localStorage.getItem("role"))?localStorage.getItem("role"):"naiwa")
   const title=characters[role]
   function selectRole(id){choose(id);localStorage.setItem("role",id)}
+  const [latency,measure]=useState(null)
   const [preview,update]=useState(null)
   const [selected,select]=useState("")
   function openCli(id){select(id);go(6)}
@@ -72,7 +73,8 @@ function App(){
       switch(e.type){
         case "character":if(Object.hasOwn(characters,e.id))choose(e.id);break
         case "audition":update(e);break
-        case "starting": update(null);W("");S(e);break
+        case "timing":measure(e);break
+        case "starting": measure(null);update(null);W("");S(e);break
         case "listening":S(e);log("已监听 "+e.address);break
         case "stopped": S(e);C({});P({});M({items:[]});log("服务已停止")
           T(old=>old.map(t=>t.status==="running"?{...t,status:"unknown"}:t));break
@@ -139,6 +141,7 @@ function App(){
       {systems.map(([label,Icon,value])=><div className="line" key={label}><i><Icon/></i>{label}<small title={value}>{value||"—"}</small></div>)}</section></div>
     </>}
     {page===1&&<section><h3>本次运行的对话<button onClick={()=>H([])}>清除显示</button></h3>
+    {latency&&<p>最近首音 {latency.total} ms · {latency.asr==null?"文字输入":"识别 "+latency.asr+" ms"} · 思考 {latency.thinking} ms · 合成 {latency.synthesis} ms</p>}
     {!chat.length&&<p>连接头显后，这里会同步显示最近 100 条对话。</p>}
     {chat.map((x,i)=><article key={i}><time>{x.time}</time><b>{({user:"你",agent:x.name,system:"系统"})[x.role]||x.role}</b><pre>{x.text}</pre></article>)}</section>}
     {page===2&&<section><h3>任务记录 <small>{running} 个执行中</small></h3>{tasks.length?tasks.map(t=>task(t,true)):empty}</section>}

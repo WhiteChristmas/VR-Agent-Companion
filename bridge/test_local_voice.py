@@ -26,6 +26,26 @@ class VoicePipeTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch("local_voice.installed", return_value=True))
         self.addAsyncCleanup(self.gpu.close)
 
+    async def test_resident_interrupt_drains_before_next_reply(self):
+        self.gpu.resident = True
+        self.pipe.feed_data(frame(2)+b"ab")
+        async with aclosing(self.gpu.chunks("cosy", "旧句")) as stream:
+            self.assertEqual(await anext(stream), b"ab")
+        self.pipe.feed_data(frame(2)+b"cd"+frame(0)+frame(123)+frame(2)+b"xy"+frame(0)+frame(5))
+        self.assertEqual([x async for x in self.gpu.chunks("cosy", "新句")], [b"xy"])
+        self.assertIsNone(self.gpu.idle)
+        self.proc.kill.assert_not_called()
+
+    async def test_warmup_consumes_audio_silently_and_releases_on_switch(self):
+        self.pipe.feed_data(frame(2)+b"ab"+frame(0)+frame(123))
+        self.gpu.configure("cosy")
+        await asyncio.gather(*self.gpu.pending)
+        self.assertEqual(self.gpu.peak_mib, 123)
+        self.assertIsNone(self.gpu.idle)
+        self.gpu.configure("windows")
+        await asyncio.gather(*self.gpu.pending)
+        self.proc.kill.assert_called_once()
+
     async def test_multiple_chunks_and_memory_measurement(self):
         self.pipe.feed_data(frame(2)+b"ab"+frame(4)+b"cdef"+frame(0)+frame(123))
         chunks = [x async for x in self.gpu.chunks("cosy", "你好")]
@@ -69,6 +89,7 @@ class VoicePipeTests(unittest.IsolatedAsyncioTestCase):
         started = asyncio.Event()
         self.proc.stdin.drain.side_effect = started.set
         runtime = Mock(speaker=speaker)
+        self.gpu.checking = True
 
         @asynccontextmanager
         async def connections(*args, **kwargs):

@@ -366,6 +366,8 @@ async def serve(host: str, port: int, workspace: Path, desktop=None) -> None:
 
     try:
         async with websockets.serve(on_connect, host, port, max_size=MAX_MESSAGE_BYTES):
+            if mode != "live" and not runtime.speaker.gpu.checking:
+                runtime.speaker.gpu.configure(runtime.speaker.provider)
             if desktop:
                 desktop.listening(runtime if mode != "live" else None)
             log_event(f"PICO VR Voice Bridge listening on ws://{host}:{port} (workspace={workspace})")
