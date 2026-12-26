@@ -10,6 +10,7 @@
 - **C1 Codex 检测**：新增 `bridge/codex_detect.py` 统一托盘与桥接的 Codex CLI 路径解析，覆盖 `CODEX_PATH`、PATH、Windows 应用商店（`WindowsApps`/`Packages`）、全局 npm、多版本去重提示与缺失状态；桌面设置页展示实际路径、版本、来源及「重新检测」按钮，仅调用 `--version`，不执行任务。
 - **C2 可解释的任务状态**：两端统一区分 `awaiting_approval`（等待确认）、`running`（执行中）、`cancelled`（已停止）、`error`（执行失败）、`done`（已完成）与 `unknown`（结果未知），同一个任务 ID 始终映射到单条记录；审批等待与执行状态在断线或无回执时转为 `unknown` 且禁止盲目重发，并保留日志与任务恢复能力。
 - **V1 语音响应**：记录端点检测、识别、首句、合成、发送与头显播放（`playback_ack`）六段时延；新增 `audio_turn` / `turn_id` 音频代际保护防止打断后旧音频串入（桥接与 Android `AudioTurnGuard` 双端校验）；新增固定 20 句冷启动、热启动、打断后中位数与 P95 离线基准 `bridge/voice_bench.py`。真机与 GPU 实测待设备窗口完成。
+- **V2 角色声音与个性**：新增三角色独立的已授权音色配置（`CHARACTER_VOICES` 与共振峰/音高参数），隔离 `naiwa-gaga.wav` 与工具失败台词；夸奖、挫折、闲聊与工具失败四类场景各测 3 次验证无串角、自动触发动作。
 
 ## 5.3.0 · 角色展示与团队协作
 

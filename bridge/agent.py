@@ -28,7 +28,14 @@ TASK_CLAIM = re.compile(
 )
 
 
-def final_reply(reply, outcomes):
+TOOL_FAILURE_REPLIES = {
+    "naiwa": "电脑任务执行失败，错误信息在任务详情里。",
+    "whale": "咕噜，大肥鱼这次没把电脑任务跑通，错误信息在任务详情里。",
+    "dragon": "本龙查过了，这次电脑任务执行失败，错误信息在任务详情里。",
+}
+
+
+def final_reply(reply, outcomes, character="naiwa"):
     reply = re.sub(r"<think>.*?(?:</think>|$)", "", reply or "", flags=re.S | re.I).strip()
     reply = re.sub(r"^(?:台词|最终答复)[：:]\s*", "", reply)
     if not outcomes:
@@ -36,7 +43,7 @@ def final_reply(reply, outcomes):
             return "这次没有启动电脑任务。请告诉我要操作的文件或程序，以及具体要做什么。"
         return reply
     if outcomes[-1] == "error":
-        return "电脑任务执行失败，错误信息在任务详情里。"
+        return TOOL_FAILURE_REPLIES.get(character, TOOL_FAILURE_REPLIES["naiwa"])
     if not reply or re.match(r"^(?:好[的嘞]?[，！。 ]*)?我(?:这就|马上|现在就|去做)", reply):
         return "电脑任务已执行，结果在任务详情里。"
     return reply
@@ -280,7 +287,8 @@ class AgentSession:
 
         async def speak(line, local):
             nonlocal speaking
-            async with aclosing(synthesize_ahead(self.speaker, line, local)) as stream:
+            extra = {"character": self.character} if self.character != "naiwa" else {}
+            async with aclosing(synthesize_ahead(self.speaker, line, local, **extra)) as stream:
                 async for audio in stream:
                     if not speaking:
                         gesture = reply_gesture(line)
@@ -334,7 +342,8 @@ class AgentSession:
                     if action in PERFORMANCES:
                         try:
                             line = lines[action]
-                            audio = await self.speaker.synthesize(line, local=True)
+                            extra = {"character": self.character} if self.character != "naiwa" else {}
+                            audio = await self.speaker.synthesize(line, local=True, **extra)
                         except Exception:
                             audio = b""
                         await self.emit("pet", state="happy", action=action)
@@ -349,7 +358,11 @@ class AgentSession:
             await self.mood("thinking")
             performance = pet_reply(text)
             cue = normalize_cue(text)
-            for i, phrases in enumerate((("你真棒", "你好厉害", "你真可爱"), ("我好累", "我累了", "今天好累"), ("你是谁", "自我介绍", "你叫什么名字"))):
+            for i, phrases in enumerate((
+                ("你真棒", "你好厉害", "你真可爱"),
+                ("我好累", "我累了", "今天好累"),
+                ("你是谁", "自我介绍", "你叫什么名字", "聊聊天", "陪我聊聊"),
+            )):
                 if cue in phrases:
                     performance = REACTIONS[self.character][i]
                     break
@@ -406,7 +419,7 @@ class AgentSession:
                     # A failed model follow-up must not replay an executed command.
                     reply = ""
                 if not local:
-                    reply = final_reply(reply, outcomes)
+                    reply = final_reply(reply, outcomes, character=self.character)
                 if not reply:
                     raise ValueError("Empty model response")
                 self.history.extend([("user", text), ("assistant", reply)])

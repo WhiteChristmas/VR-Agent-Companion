@@ -20,6 +20,57 @@ from local_voice import ENGINES, PRESETS, LocalVoice
 ROOT = Path(__file__).resolve().parent
 MODELS = ROOT / "models"
 
+# Authorized built-in voice presets and formant shaping per character.
+CHARACTER_VOICES = {
+    "naiwa": {
+        "gemini": "Puck",
+        "qwen": "vivian",
+        "pitch": (286.0, 153.0),
+        "formant": 0.84,
+        "env_gemini": "NAIWA_VOICE_NAIWA",
+        "env_qwen": "NAIWA_QWEN_VOICE_NAIWA",
+    },
+    "whale": {
+        "gemini": "Aoede",
+        "qwen": "serena",
+        "pitch": (248.0, 132.0),
+        "formant": 0.92,
+        "env_gemini": "NAIWA_VOICE_WHALE",
+        "env_qwen": "NAIWA_QWEN_VOICE_WHALE",
+    },
+    "dragon": {
+        "gemini": "Kore",
+        "qwen": "sohee",
+        "pitch": (268.0, 142.0),
+        "formant": 0.88,
+        "env_gemini": "NAIWA_VOICE_DRAGON",
+        "env_qwen": "NAIWA_QWEN_VOICE_DRAGON",
+    },
+}
+
+
+def voice_profile(character: str = "naiwa") -> dict:
+    """Resolve an independent, authorized voice profile for the given character."""
+    key = character if character in CHARACTER_VOICES else "naiwa"
+    base = CHARACTER_VOICES[key]
+    gemini = os.getenv(base["env_gemini"], "").strip()
+    if not gemini and key == "naiwa":
+        gemini = os.getenv("NAIWA_VOICE", "").strip()
+    qwen = os.getenv(base["env_qwen"], "").strip().lower()
+    if qwen not in PRESETS:
+        if key == "naiwa":
+            legacy_qwen = os.getenv("NAIWA_QWEN_VOICE", "").strip().lower()
+            qwen = legacy_qwen if legacy_qwen in PRESETS else base["qwen"]
+        else:
+            qwen = base["qwen"]
+    return {
+        "character": key,
+        "gemini": gemini or base["gemini"],
+        "qwen": qwen,
+        "pitch": base["pitch"],
+        "formant": base["formant"],
+    }
+
 
 class Endpoint:
     def __init__(self):
@@ -79,7 +130,10 @@ async def windows_speech(text: str) -> bytes:
 _voice_lock = Lock()
 
 
-def local_character(samples, tone):
+def local_character(samples, tone, *, character="naiwa"):
+    profile = voice_profile(character)
+    bright_hz, body_hz = profile["pitch"]
+    formant = profile["formant"]
     # Shorten SAPI's long punctuation gaps without cutting syllables.
     active = np.flatnonzero(np.abs(samples.astype(np.int32)) > 180)
     if not active.size:
@@ -101,11 +155,11 @@ def local_character(samples, tone):
         sound = parselmouth.Sound(trimmed, sampling_frequency=24000)
 
         def layer(median):
-            return call(sound, "Change gender", 85., 480., .84, median, 1.15, .98).values[0]
+            return call(sound, "Change gender", 85., 480., formant, median, 1.15, .98).values[0]
 
         try:
-            bright = layer(286. * tone)
-            body = layer(153. * tone)
+            bright = layer(bright_hz * tone)
+            body = layer(body_hz * tone)
             mixed = np.tanh((bright + .36 * body) * 1.85)
             if np.isfinite(mixed).all() and np.max(np.abs(mixed)) > .01:
                 return mixed * .82
@@ -122,13 +176,13 @@ def voice_tone(text):
     return 1.
 
 
-def character_voice(pcm: bytes, *, windows=False, emphatic=False, tone=1.) -> bytes:
+def character_voice(pcm: bytes, *, windows=False, emphatic=False, tone=1., character="naiwa") -> bytes:
     """Shape the character's timbre, then add a subtle rhythmic accent."""
     samples = np.frombuffer(pcm, dtype="<i2")
     if samples.size < 240:
         return pcm
     if windows:
-        samples = local_character(samples, tone) * 32767
+        samples = local_character(samples, tone, character=character) * 32767
     speed = (1. + (tone - 1.) * .4) if windows else 1.10 * tone
     t = np.arange(0, samples.size, speed)
     # Smooth time warp. Return to the original timing at every phrase boundary.
@@ -153,11 +207,13 @@ class Speaker:
         if self.provider == "gemini" and client is None:
             self.provider = "windows"
 
-    async def neural(self, text, *, strict=False):
+    async def neural(self, text, *, strict=False, character="naiwa"):
         engine, speed = self.provider, self.speed
+        profile = voice_profile(character)
+        preset = self.preset if character == "naiwa" else profile["qwen"]
         started = False
         try:
-            async with aclosing(self.gpu.chunks(engine, text, self.preset)) as stream:
+            async with aclosing(self.gpu.chunks(engine, text, preset)) as stream:
                 async for chunk in stream:
                     started = True
                     if speed != 1.0:
@@ -172,28 +228,29 @@ class Speaker:
                 self.on_fallback(engine)
             print(f"Local TTS fallback to Windows ({type(exc).__name__})", flush=True)
             pcm = await windows_speech(text)
-            yield await asyncio.to_thread(character_voice, pcm, windows=True, tone=voice_tone(text))
+            yield await asyncio.to_thread(character_voice, pcm, windows=True, tone=voice_tone(text), character=character)
 
-    async def synthesize(self, text: str, *, local: bool = False) -> bytes:
+    async def synthesize(self, text: str, *, local: bool = False, character: str = "naiwa") -> bytes:
         if self.provider == "off":
             return b""
-        if text.endswith(SIGNATURE):
+        profile = voice_profile(character)
+        if character == "naiwa" and text.endswith(SIGNATURE):
             clip = ROOT.parent / "app/src/main/assets/naiwa-gaga.wav"
             if clip.is_file():
                 phrase = strip_wav_header(clip.read_bytes())
                 intro = text.removesuffix(SIGNATURE).rstrip("，,。 ")
                 if not intro:
                     return phrase
-                prefix = await self.synthesize(intro, local=local)
+                prefix = await self.synthesize(intro, local=local, character=character)
                 return prepare_pcm_for_playback(prefix) + phrase
         if self.provider in ENGINES:
-            return b"".join([chunk async for chunk in self.neural(text)])
-        emphatic = SIGNATURE in text
+            return b"".join([chunk async for chunk in self.neural(text, character=character)])
+        emphatic = character == "naiwa" and SIGNATURE in text
         spoken = text
         tone = voice_tone(text)
         if not local and self.provider == "gemini" and self.client:
             try:
-                voice = types.PrebuiltVoiceConfig(voice_name=os.getenv("NAIWA_VOICE", "").strip() or "Puck")
+                voice = types.PrebuiltVoiceConfig(voice_name=profile["gemini"])
                 async with asyncio.timeout(12):
                     result = await self.client.aio.models.generate_content(
                         model=os.getenv("NAIWA_TTS_MODEL", "gemini-3.8-flash-tts"),
@@ -207,11 +264,11 @@ class Speaker:
                                  if p.inline_data and p.inline_data.data)
                 audio = strip_wav_header(audio)
                 if audio:
-                    return character_voice(audio, emphatic=emphatic, tone=tone)
+                    return character_voice(audio, emphatic=emphatic, tone=tone, character=character)
             except Exception as exc:
                 print(f"TTS fallback to Windows ({type(exc).__name__}, {getattr(exc, 'code', '-')})", flush=True)
         pcm = await windows_speech(spoken)
-        return await asyncio.to_thread(character_voice, pcm, windows=True, emphatic=emphatic, tone=tone)
+        return await asyncio.to_thread(character_voice, pcm, windows=True, emphatic=emphatic, tone=tone, character=character)
 
 
 def strip_wav_header(pcm: bytes) -> bytes:

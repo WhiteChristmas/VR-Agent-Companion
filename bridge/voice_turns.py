@@ -82,17 +82,18 @@ def speech_parts(reply):
     return parts
 
 
-async def synthesize_ahead(speaker, reply, local):
+async def synthesize_ahead(speaker, reply, local, *, character="naiwa"):
     """Overlap at most one request with playback, including on slow providers."""
     parts = iter(speech_parts(reply))
     if isinstance(speaker, Speaker):
         speaker = copy.copy(speaker)  # A settings change applies to the next reply.
+    extra = {"character": character} if character != "naiwa" else {}
     if getattr(speaker, "provider", None) == "cosy":
         for part in parts:
-            if part.endswith(SIGNATURE):
+            if character == "naiwa" and part.endswith(SIGNATURE):
                 yield await speaker.synthesize(part, local=local)
                 continue
-            async with aclosing(speaker.neural(part)) as stream:
+            async with aclosing(speaker.neural(part, **extra)) as stream:
                 yield StreamingReply(await anext(stream), stream)
         return
     pending = None
@@ -100,11 +101,11 @@ async def synthesize_ahead(speaker, reply, local):
         first = next(parts, None)
         if not first:
             return
-        audio = await speaker.synthesize(first, local=local)
+        audio = await speaker.synthesize(first, local=local, **extra)
         for following in parts:
             if not audio:
                 return
-            pending = asyncio.create_task(speaker.synthesize(following, local=local))
+            pending = asyncio.create_task(speaker.synthesize(following, local=local, **extra))
             yield audio
             audio = await pending
             pending = None
