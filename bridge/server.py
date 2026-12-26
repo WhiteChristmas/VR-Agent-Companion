@@ -22,6 +22,7 @@ from websockets.asyncio.server import ServerConnection
 
 from runtime import AgentRuntime, MAX_MESSAGE_BYTES
 from pairing import DEVICE_ID_RE, PairingManager
+from tls_identity import build_server_ssl_context, format_fingerprint, load_or_create_identity
 from speech import LivePcm
 from workspace_tools import execute_tool, tool_declarations
 from extensions import install_extensions
@@ -425,15 +426,28 @@ async def authenticate_connection(ws: ServerConnection, pairing: PairingManager,
             })
             continue
         if kind == "pair_request":
+            cert_fp = getattr(ws, "cert_fingerprint", "")
+            short_fp = format_fingerprint(cert_fp) if cert_fp else ""
+
+            def publish_pair(**event):
+                if desktop:
+                    desktop.publish_pair(**event, fingerprint=short_fp)
+
+            async def send_pair(target, payload):
+                if cert_fp and payload.get("type") == "pair_status" and payload.get("state") == "pending":
+                    payload = {**payload, "cert_fingerprint": cert_fp}
+                await send_json(target, payload)
+
             state, payload = await pairing.request_pair(
                 ws,
                 data.get("device_id"),
                 data.get("device_name"),
-                publish_fn=(desktop.publish_pair if desktop else None),
-                send_fn=send_json,
+                publish_fn=(publish_pair if desktop else None),
+                send_fn=send_pair,
             )
             if state == "paired":
-                await send_json(ws, {"type": "pair_status", "state": "paired", **payload})
+                extra = {"cert_fingerprint": cert_fp} if cert_fp else {}
+                await send_json(ws, {"type": "pair_status", "state": "paired", **payload, **extra})
                 continue
             if state != "disconnected":
                 await send_json(ws, {"type": "pair_status", "state": state, **payload})
@@ -453,7 +467,8 @@ async def authenticate_connection(ws: ServerConnection, pairing: PairingManager,
     return None, None
 
 
-async def serve(host: str, port: int, workspace: Path, desktop=None, pairing: PairingManager | None = None) -> None:
+async def serve(host: str, port: int, workspace: Path, desktop=None, pairing: PairingManager | None = None,
+                *, tls: bool | None = None, tls_store=None) -> None:
     load_dotenv(BRIDGE_DIR / ".env")
     mode = os.getenv("NAIWA_MODE", "agent").lower()
     if mode not in ("agent", "local", "live"):
@@ -463,6 +478,11 @@ async def serve(host: str, port: int, workspace: Path, desktop=None, pairing: Pa
         client = genai.Client(http_options={"api_version": "v1beta"})
     if client is None and mode == "live":
         raise SystemExit("Live mode requires GEMINI_API_KEY in bridge/.env")
+    use_tls = (os.getenv("VR_TLS", "1") != "0") if tls is None else bool(tls)
+    identity = load_or_create_identity(store=tls_store, host=host) if use_tls else None
+    ssl_ctx = build_server_ssl_context(identity) if identity is not None else None
+    cert_fp = identity.fingerprint if identity is not None else ""
+    short_fp = identity.short_fingerprint if identity is not None else ""
     pairing = pairing if pairing is not None else PairingManager()
     if desktop:
         desktop.bind_pairing(pairing)
@@ -476,6 +496,8 @@ async def serve(host: str, port: int, workspace: Path, desktop=None, pairing: Pa
         remote = getattr(ws, "remote_address", None)
         if desktop:
             ws = desktop.observe(ws)
+        ws.host_id = pairing.host_id
+        ws.cert_fingerprint = cert_fp
         device, initial_start = await authenticate_connection(ws, pairing, desktop)
         if device is None:
             log_event(f"Unpaired VR client closed: {remote}")
@@ -501,13 +523,14 @@ async def serve(host: str, port: int, workspace: Path, desktop=None, pairing: Pa
             log_event(f"VR client disconnected: {remote} ({device['device_id'][:8]})")
 
     try:
-        async with websockets.serve(on_connect, host, port, max_size=MAX_MESSAGE_BYTES):
+        async with websockets.serve(on_connect, host, port, max_size=MAX_MESSAGE_BYTES, ssl=ssl_ctx):
             if mode != "live" and not runtime.speaker.gpu.checking:
                 runtime.speaker.gpu.configure(runtime.speaker.provider)
             if desktop:
-                desktop.listening(runtime if mode != "live" else None)
-            log_event(f"PICO VR Voice Bridge listening on ws://{host}:{port} (workspace={workspace})")
-            async with discovery(host, port):
+                desktop.listening(runtime if mode != "live" else None, tls=use_tls, fingerprint=short_fp)
+            scheme = "wss" if use_tls else "ws"
+            log_event(f"PICO VR Voice Bridge listening on {scheme}://{host}:{port} (workspace={workspace})")
+            async with discovery(host, port, tls=use_tls, fingerprint=cert_fp, host_id=pairing.host_id):
                 await asyncio.Future()
     finally:
         # WebSocket handlers must cancel and join their turns before we drain stdout.

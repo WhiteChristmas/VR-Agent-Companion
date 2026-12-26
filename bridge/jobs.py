@@ -25,6 +25,7 @@ class Job:
     cancel_requested: bool = False
     console: Console = field(default_factory=Console)
     reader: object = None
+    device_id: str | None = None
 
     def cancel(self):
         if self.status == "running" and not self.cancel_requested and self.task:
@@ -42,6 +43,8 @@ class CodexJobs:
     def register(self, owner):
         job = Job(uuid4().hex, asyncio.current_task(), owner)
         job.reader = owner.console_session
+        dev_id = getattr(getattr(owner, "ws", None), "device_id", None)
+        job.device_id = dev_id if isinstance(dev_id, str) and dev_id else None
         self.active[job.key] = job
         job.task.add_done_callback(lambda _: self.finish(job))
         return job
@@ -114,6 +117,13 @@ class CodexJobs:
             if starting and not sent:
                 raise
 
+    def _allowed(self, owner, job):
+        if job.device_id is not None:
+            dev_id = getattr(getattr(owner, "ws", None), "device_id", None)
+            if not isinstance(dev_id, str) or dev_id != job.device_id:
+                return False
+        return True
+
     async def restore_consoles(self, owner, keys):
         """Reattach finished logs without replaying tool events or changing last_task."""
         if not isinstance(keys, list) or not keys:
@@ -122,7 +132,7 @@ class CodexJobs:
         available = []
         for key in requested:
             job = self.finished.get(key)
-            if job and job.status in OUTCOMES:
+            if job and job.status in OUTCOMES and self._allowed(owner, job):
                 job.reader = owner.console_session
                 available.append(key)
         await owner.emit("console_access", requested=requested, available=available)
@@ -132,7 +142,8 @@ class CodexJobs:
             return
         for key in dict.fromkeys(k for k in keys[:30] if isinstance(k, str) and len(k) == 32):
             job = self.active.get(key) or self.finished.get(key)
-            if not job or (job.owner is not None and job.owner is not owner and job.owner.started):
+            if (not job or not self._allowed(owner, job)
+                    or (job.owner is not None and job.owner is not owner and job.owner.started)):
                 await owner.emit("tool", id=key, name="run_codex_task", status="unknown",
                                  summary="未找到可恢复的任务，未重新执行。请核对电脑上的结果。")
                 continue

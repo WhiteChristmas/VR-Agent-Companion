@@ -17,13 +17,18 @@ def eligible(host):
             or ip.packed[0] == 172 and 16 <= ip.packed[1] <= 31)
 
 
-async def advertise(host, port):
+async def advertise(host, port, *, tls=False, fingerprint="", host_id=""):
     from zeroconf import IPVersion, ServiceInfo
     from zeroconf.asyncio import AsyncZeroconf
 
     suffix = host.replace(".", "-")
+    properties = {
+        "tls": "1" if tls else "0",
+        "fp": (fingerprint or "")[:16],
+        "host_id": (host_id or "")[:16],
+    }
     info = ServiceInfo(SERVICE, f"VR Agent {suffix}.{SERVICE}", parsed_addresses=[host],
-                       port=port, server=f"vr-agent-{suffix}.local.")
+                       port=port, server=f"vr-agent-{suffix}.local.", properties=properties)
     az = AsyncZeroconf(interfaces=[host], ip_version=IPVersion.V4Only)
     try:
         await az.async_register_service(info)
@@ -33,12 +38,15 @@ async def advertise(host, port):
 
 
 @asynccontextmanager
-async def discovery(host, port):
+async def discovery(host, port, *, tls=False, fingerprint="", host_id=""):
     async def run():
         delay = 2
         while True:
             try:
-                await advertise(host, port)
+                if tls or fingerprint or host_id:
+                    await advertise(host, port, tls=tls, fingerprint=fingerprint, host_id=host_id)
+                else:
+                    await advertise(host, port)
                 return
             except (ImportError, ValueError, TypeError) as exc:
                 print(f"LAN discovery unavailable ({type(exc).__name__}). Manual connections still work.", flush=True)

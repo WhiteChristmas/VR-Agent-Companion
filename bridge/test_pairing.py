@@ -172,7 +172,7 @@ class ServerPairingIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
         self.port = self._free_port()
         self.server_task = asyncio.create_task(
-            serve("127.0.0.1", self.port, self.workspace, desktop=self.desktop, pairing=self.pairing)
+            serve("127.0.0.1", self.port, self.workspace, desktop=self.desktop, pairing=self.pairing, tls=False)
         )
         await self._wait_listening()
         self.url = f"ws://127.0.0.1:{self.port}"
@@ -319,7 +319,7 @@ class ServerPairingIntegrationTests(unittest.IsolatedAsyncioTestCase):
         store = MemoryPairingStore()
         pairing = PairingManager(store=store)
         with patch("desktop_host.publish", side_effect=lambda **kw: published.append(kw)):
-            task = asyncio.create_task(serve("127.0.0.1", port, self.workspace, desktop=None, pairing=pairing))
+            task = asyncio.create_task(serve("127.0.0.1", port, self.workspace, desktop=None, pairing=pairing, tls=False))
             try:
                 await asyncio.sleep(0.1)
                 async with websockets.connect(f"ws://127.0.0.1:{port}") as ws:

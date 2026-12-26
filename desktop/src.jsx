@@ -63,7 +63,7 @@ function PairApproval({request,count}){
   return <section className="approval" aria-label="设备配对确认">
     <h3>允许新设备配对？ <small>{request.peer} · 待确认 {count} 项</small></h3>
     <p>核对设备名称与 6 位配对码。{request.expiresIn||60} 秒内未确认将自动过期。</p>
-    <pre dir="ltr">配对码：{request.code}{"\n"}设备名称：{request.deviceName}{"\n"}设备 ID：{request.deviceId}{"\n"}来源地址：{request.peer}</pre>
+    <pre dir="ltr">配对码：{request.code}{"\n"}{request.fingerprint?"电脑指纹："+request.fingerprint+"\n":""}设备名称：{request.deviceName}{"\n"}设备 ID：{request.deviceId}{"\n"}来源地址：{request.peer}</pre>
     <div><label><input type="checkbox" checked={reviewed} onChange={e=>review(e.target.checked)}/> 我已核对设备与配对码</label>
       <button disabled={sent} onClick={()=>decide(false)}>拒绝</button>
       <button className="primary" disabled={sent||!reviewed} onClick={()=>decide(true)}>同意配对</button>
@@ -179,7 +179,8 @@ function App(){
         <div className="intro"><div className="tag"><Glasses/> PICO SPACE PRO</div>
         <h2>{connected?"已连接头显":online?"等待头显连接":status[service.type]}</h2>
         <p>{connected?peers.join(" · "):online?"在同一局域网的头显中输入下方地址":service.type==="starting"?"正在检查网络并载入本地模型…":"启动后即可在头显中连接这台电脑"}</p>
-        {online&&<button className="ip" onClick={async()=>{try{await navigator.clipboard.writeText(service.address);copy(true);setTimeout(()=>copy(false),1800)}catch{W("请手动复制地址")}}}><Wifi/>{service.address}{copied?<Check/>:<Copy/>}</button>}{!online&&button}</div>
+        {online&&<button className="ip" onClick={async()=>{try{await navigator.clipboard.writeText(service.address);copy(true);setTimeout(()=>copy(false),1800)}catch{W("请手动复制地址")}}}><Wifi/>{service.address}{copied?<Check/>:<Copy/>}</button>}{!online&&button}
+        {online&&service.tls&&service.fingerprint&&<p>TLS 加密 · 指纹 {service.fingerprint}</p>}</div>
         <button className="name" onClick={()=>go(4)}>{title} <ArrowUpRight/></button>
       </section>
       <div className="split"><section><h3>最近任务<button onClick={()=>go(2)}>全部任务 <ChevronRight/></button></h3>{tasks.length?tasks.slice(0,4).map(t=>task(t,false)):empty}</section>
@@ -208,7 +209,7 @@ function App(){
      <label><input type="checkbox" checked={auto} onChange={e=>send("autorun",{enabled:e.target.checked})}/>登录 Windows 后自动在托盘启动</label>
      <p>关闭窗口后服务继续运行。要完全退出，请右键点击系统托盘图标。</p></section>
      <section><h3>已配对设备 <small>{devices.length} 台</small></h3>
-      <p>未配对头显无法读取记忆、照片、任务或控制电脑。凭据通过 Windows 系统安全存储（DPAPI）保存；传输加密将在后续版本补齐。</p>
+      <p>未配对头显无法读取记忆、照片、任务或控制电脑。{service.tls?`当前使用 TLS 加密传输（指纹 ${service.fingerprint}）。`:"当前未启用 TLS 加密。"}凭据通过 Windows 系统安全存储（DPAPI）保存。</p>
       {!devices.length?<p>{online?"暂无已配对设备。在头显发起连接时，上方会弹出配对确认卡片。":"启动服务后可查看和管理已配对设备。"}</p>:
        devices.map(d=><div className="line" key={d.deviceId}>
         <i><Glasses/></i>

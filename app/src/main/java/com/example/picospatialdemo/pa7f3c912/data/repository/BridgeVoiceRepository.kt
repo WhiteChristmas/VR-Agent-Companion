@@ -19,7 +19,14 @@ import okio.ByteString.Companion.toByteString
 import org.json.JSONObject
 import org.json.JSONArray
 import java.net.SocketTimeoutException
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.security.cert.CertificateException
+import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
 
 /**
  * WebSocket implementation of [VoiceAgentRepository] talking to `bridge/server.py`
@@ -48,6 +55,15 @@ class BridgeVoiceRepository(
     private var currentUrl: String? = null
 
     @Volatile
+    private var peerCertFingerprint: String = ""
+
+    @Volatile
+    private var expectedHostId: String = ""
+
+    @Volatile
+    private var expectedFingerprint: String = ""
+
+    @Volatile
     private var muted = false
 
     override fun isPaired(serverAddress: String): Boolean {
@@ -70,12 +86,31 @@ class BridgeVoiceRepository(
         }
 
         disconnectInternal(emitDisconnected = false)
+        val savedCred = pairingStore.get(url)
+        if (savedCred != null && savedCred.certFingerprint.isNotBlank() && url.startsWith("ws://")) {
+            _events.tryEmit(
+                VoiceBridgeEvent.Status(
+                    ConnectionPhase.ERROR,
+                    "此电脑已绑定加密身份，拒绝降级为明文连接。",
+                    stopRetry = true,
+                ),
+            )
+            return
+        }
         currentUrl = url
+        peerCertFingerprint = ""
+        expectedHostId = savedCred?.hostId.orEmpty()
+        expectedFingerprint = savedCred?.certFingerprint.orEmpty()
         recovery.select(url)
         _events.tryEmit(VoiceBridgeEvent.Status(ConnectionPhase.CONNECTING, "正在连接电脑…"))
 
+        val client = if (url.startsWith("wss://")) {
+            buildPinnedClient(httpClient, expectedFingerprint) { fp -> peerCertFingerprint = fp }
+        } else {
+            httpClient
+        }
         val request = Request.Builder().url(url).build()
-        webSocket = httpClient.newWebSocket(
+        webSocket = client.newWebSocket(
             request,
             object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
@@ -145,11 +180,8 @@ class BridgeVoiceRepository(
             .put("device_name", pairingStore.deviceName)
         if (cred != null) {
             start.put("token", cred.token)
-            val pending = recovery.snapshot()
-            if (pending.isNotEmpty()) start.put("resume_tasks", JSONArray(pending))
-            val consoles = recovery.consoles()
-            if (consoles.isNotEmpty()) start.put("resume_consoles", JSONArray(consoles))
         }
+        // Do NOT attach task IDs before the server proves host identity in `status: connected`.
         webSocket?.send(start.toString())
     }
 
@@ -231,6 +263,36 @@ class BridgeVoiceRepository(
                     ConnectionPhase.ERROR, ConnectionPhase.DISCONNECTED -> disconnectInternal(emitDisconnected = false)
                     ConnectionPhase.VOICE_CONNECTING, ConnectionPhase.VOICE_ERROR -> audioEngine.stop()
                     ConnectionPhase.CONNECTED -> if (state == "connected") {
+                        val serverHostId = json.optString("host_id")
+                        if (expectedHostId.isNotBlank() && serverHostId.isNotBlank() && serverHostId != expectedHostId) {
+                            disconnectInternal(emitDisconnected = false)
+                            _events.tryEmit(
+                                VoiceBridgeEvent.Status(
+                                    ConnectionPhase.ERROR,
+                                    "电脑身份校验失败，已阻止恢复任务。",
+                                    stopRetry = true,
+                                ),
+                            )
+                            return
+                        }
+                        if (recovery.verifyHost(serverHostId)) {
+                            val pending = recovery.snapshot()
+                            val consoles = recovery.consoles()
+                            if (pending.isNotEmpty() || consoles.isNotEmpty()) {
+                                val resume = JSONObject().put("type", "resume_session")
+                                if (pending.isNotEmpty()) resume.put("resume_tasks", JSONArray(pending))
+                                if (consoles.isNotEmpty()) resume.put("resume_consoles", JSONArray(consoles))
+                                webSocket?.send(resume.toString())
+                            }
+                        } else if (recovery.snapshot().isNotEmpty() || recovery.consoles().isNotEmpty()) {
+                            recovery.clearPendingAndConsoles()
+                            _events.tryEmit(
+                                VoiceBridgeEvent.Transcript(
+                                    SpeakerRole.SYSTEM,
+                                    "检测到不同电脑，未发送上一台电脑的任务 ID。",
+                                ),
+                            )
+                        }
                         val input = json.optBoolean("audio_input", true)
                         if (json.has("audio_input")) _events.tryEmit(VoiceBridgeEvent.AgentReady(input, json.optString("vision_model")))
                         webSocket?.let { startAudio(it, input) }
@@ -270,16 +332,29 @@ class BridgeVoiceRepository(
                     "paired" -> {
                         val token = json.optString("token")
                         val hostId = json.optString("host_id")
+                        val serverFp = json.optString("cert_fingerprint")
+                        val capturedFp = peerCertFingerprint
+                        val fpMismatch = capturedFp.isNotBlank() && serverFp.isNotBlank() &&
+                            !capturedFp.equals(serverFp, ignoreCase = true)
                         val url = currentUrl
-                        if (token.isNotBlank() && url != null) {
-                            pairingStore.save(url, PairedCredential(token = token, hostId = hostId))
+                        if (token.isNotBlank() && url != null && !fpMismatch) {
+                            val boundFp = capturedFp.ifBlank { serverFp }
+                            pairingStore.save(url, PairedCredential(token = token, hostId = hostId, certFingerprint = boundFp))
+                            expectedHostId = hostId
+                            expectedFingerprint = boundFp
                             _events.tryEmit(VoiceBridgeEvent.PairingState(paired = true, code = ""))
                             _events.tryEmit(VoiceBridgeEvent.Status(ConnectionPhase.CONNECTING, "配对成功，正在连接会话…"))
                             retryVoice()
                         } else {
                             disconnectInternal(emitDisconnected = false)
                             _events.tryEmit(VoiceBridgeEvent.PairingState(paired = false, code = ""))
-                            _events.tryEmit(VoiceBridgeEvent.Status(ConnectionPhase.ERROR, "配对凭据无效，请重试。", stopRetry = true))
+                            _events.tryEmit(
+                                VoiceBridgeEvent.Status(
+                                    ConnectionPhase.ERROR,
+                                    if (fpMismatch) "证书指纹校验失败，已终止配对。" else "配对凭据无效，请重试。",
+                                    stopRetry = true,
+                                ),
+                            )
                         }
                     }
                     "revoked" -> {
@@ -359,13 +434,52 @@ class BridgeVoiceRepository(
     }
 
     companion object {
+        private fun isLoopbackHost(host: String): Boolean {
+            val bare = host.trim('[', ']').lowercase()
+            return bare == "localhost" || bare == "127.0.0.1" || bare == "::1"
+        }
+
+        internal fun sha256Hex(bytes: ByteArray): String =
+            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+        private fun buildPinnedClient(
+            base: OkHttpClient,
+            expectedFingerprint: String,
+            onPeerFingerprint: (String) -> Unit,
+        ): OkHttpClient {
+            val trustManager = object : X509TrustManager {
+                override fun checkClientTrusted(chain: Array<out X509Certificate>, authType: String) = Unit
+                override fun checkServerTrusted(chain: Array<out X509Certificate>, authType: String) {
+                    if (chain.isEmpty()) throw CertificateException("Empty server certificate chain")
+                    val fp = sha256Hex(chain[0].encoded)
+                    if (expectedFingerprint.isNotBlank() && !fp.equals(expectedFingerprint, ignoreCase = true)) {
+                        throw CertificateException("Host certificate fingerprint mismatch")
+                    }
+                    onPeerFingerprint(fp)
+                }
+                override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+            }
+            val sslContext = SSLContext.getInstance("TLS").apply {
+                init(null, arrayOf<TrustManager>(trustManager), SecureRandom())
+            }
+            return base.newBuilder()
+                .sslSocketFactory(sslContext.socketFactory, trustManager)
+                .hostnameVerifier { _, _ -> true }
+                .build()
+        }
+
         internal fun normalizeWebSocketUrl(raw: String): String? {
             val trimmed = raw.trim()
             if (trimmed.isEmpty()) return null
             val address = when {
                 trimmed.startsWith("ws://") || trimmed.startsWith("wss://") -> trimmed
                 "://" in trimmed -> return null
-                else -> "ws://$trimmed"
+                else -> {
+                    val hostOnly = trimmed.substringBefore('/').let { auth ->
+                        if (auth.startsWith("[")) auth.substringBefore("]") + "]" else auth.substringBefore(":")
+                    }
+                    if (isLoopbackHost(hostOnly)) "ws://$trimmed" else "wss://$trimmed"
+                }
             }
             val authority = address.substringAfter("://").substringBefore('/')
             if (authority.isBlank() || authority.endsWith(':') || address.any { it.isWhitespace() }) return null

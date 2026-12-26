@@ -17,12 +17,14 @@ import javax.crypto.spec.GCMParameterSpec
 data class PairedCredential(
     val token: String,
     val hostId: String = "",
+    val certFingerprint: String = "",
 )
 
 interface PairingStore {
     val deviceId: String
     val deviceName: String
     fun get(serverUrl: String): PairedCredential?
+    fun findByHostId(hostId: String): PairedCredential? = null
     fun save(serverUrl: String, credential: PairedCredential)
     fun remove(serverUrl: String)
 }
@@ -71,17 +73,23 @@ internal object PairingCrypto {
         require(credential.token.isNotBlank()) { "Token must not be blank" }
         require('\n' !in credential.hostId && '\r' !in credential.hostId) { "Invalid hostId" }
         require('\n' !in credential.token && '\r' !in credential.token) { "Invalid token" }
-        return "${credential.hostId}\n${credential.token}".toByteArray(Charsets.UTF_8)
+        require('\n' !in credential.certFingerprint && '\r' !in credential.certFingerprint) { "Invalid fingerprint" }
+        return if (credential.certFingerprint.isNotEmpty()) {
+            "${credential.hostId}\n${credential.token}\n${credential.certFingerprint}"
+        } else {
+            "${credential.hostId}\n${credential.token}"
+        }.toByteArray(Charsets.UTF_8)
     }
 
     fun decodeCredential(bytes: ByteArray): PairedCredential? {
         val text = bytes.toString(Charsets.UTF_8)
-        val idx = text.indexOf('\n')
-        if (idx < 0) return null
-        val hostId = text.substring(0, idx)
-        val token = text.substring(idx + 1)
-        if (token.isBlank() || '\n' in token || '\r' in token || '\r' in hostId) return null
-        return PairedCredential(token = token, hostId = hostId)
+        val parts = text.split('\n')
+        if (parts.size !in 2..3) return null
+        val hostId = parts[0]
+        val token = parts[1]
+        val fingerprint = parts.getOrNull(2).orEmpty()
+        if (token.isBlank() || '\r' in hostId || '\r' in token || '\r' in fingerprint) return null
+        return PairedCredential(token = token, hostId = hostId, certFingerprint = fingerprint)
     }
 
     fun randomIv(): ByteArray = ByteArray(IV_BYTES).also { SecureRandom().nextBytes(it) }
@@ -95,6 +103,9 @@ class InMemoryPairingStore(
 
     @Synchronized override fun get(serverUrl: String): PairedCredential? =
         map[PairingCrypto.urlKey(serverUrl)]
+
+    @Synchronized override fun findByHostId(hostId: String): PairedCredential? =
+        if (hostId.isBlank()) null else map.values.firstOrNull { it.hostId == hostId }
 
     @Synchronized override fun save(serverUrl: String, credential: PairedCredential) {
         map[PairingCrypto.urlKey(serverUrl)] = credential
@@ -145,6 +156,18 @@ class AndroidPairingStore(context: Context) : PairingStore {
         val key = getOrCreateKey() ?: return null
         val plain = PairingCrypto.decrypt(key, encoded) ?: return null
         return PairingCrypto.decodeCredential(plain)
+    }
+
+    @Synchronized override fun findByHostId(hostId: String): PairedCredential? {
+        if (hostId.isBlank()) return null
+        val key = getOrCreateKey() ?: return null
+        return prefs.all.entries
+            .asSequence()
+            .filter { it.key.startsWith(KEY_CRED_PREFIX) }
+            .mapNotNull { it.value as? String }
+            .mapNotNull { PairingCrypto.decrypt(key, it) }
+            .mapNotNull { PairingCrypto.decodeCredential(it) }
+            .firstOrNull { it.hostId == hostId }
     }
 
     @Synchronized override fun save(serverUrl: String, credential: PairedCredential) {

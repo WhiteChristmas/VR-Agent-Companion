@@ -164,8 +164,11 @@ class VoiceViewModelTest {
 
     @Test
     fun normalizeWebSocketUrlPrependsSchemeWhenMissing() {
-        assertEquals("ws://192.168.31.114:8765", BridgeVoiceRepository.normalizeWebSocketUrl("192.168.31.114:8765"))
+        assertEquals("wss://192.168.31.114:8765", BridgeVoiceRepository.normalizeWebSocketUrl("192.168.31.114:8765"))
+        assertEquals("ws://127.0.0.1:8765", BridgeVoiceRepository.normalizeWebSocketUrl("127.0.0.1:8765"))
+        assertEquals("ws://localhost:8765", BridgeVoiceRepository.normalizeWebSocketUrl("localhost:8765"))
         assertEquals("wss://example.com:8443", BridgeVoiceRepository.normalizeWebSocketUrl("wss://example.com:8443"))
+        assertEquals("ws://192.168.31.114:8765", BridgeVoiceRepository.normalizeWebSocketUrl("ws://192.168.31.114:8765"))
         assertNull(BridgeVoiceRepository.normalizeWebSocketUrl("   "))
     }
 
@@ -741,6 +744,10 @@ class VoiceViewModelTest {
         val decoded = PairingCrypto.decodeCredential(PairingCrypto.decrypt(key, encoded)!!)
         assertEquals(cred, decoded)
 
+        val credWithFp = PairedCredential(token = "tok_0123456789abcdef", hostId = "host_123", certFingerprint = "ab".repeat(32))
+        val encFp = PairingCrypto.encrypt(key, PairingCrypto.encodeCredential(credWithFp), PairingCrypto.randomIv())
+        assertEquals(credWithFp, PairingCrypto.decodeCredential(PairingCrypto.decrypt(key, encFp)!!))
+
         val tamperedBytes = java.util.Base64.getDecoder().decode(encoded)
         tamperedBytes[tamperedBytes.lastIndex] = (tamperedBytes.last().toInt() xor 0xFF).toByte()
         val tampered = java.util.Base64.getEncoder().encodeToString(tamperedBytes)
@@ -754,11 +761,39 @@ class VoiceViewModelTest {
         val repo = BridgeVoiceRepository(pairingStore = store)
         val addr = "192.0.2.10:8765"
         assertFalse(repo.isPaired(addr))
-        store.save("ws://$addr", PairedCredential(token = "token_0123456789abcdef", hostId = "host1"))
+        store.save("wss://$addr", PairedCredential(token = "token_0123456789abcdef", hostId = "host1"))
         assertTrue(repo.isPaired(addr))
         repo.unpair(addr)
         assertFalse(repo.isPaired(addr))
         repo.release()
+    }
+
+    @Test
+    fun taskRecoveryFollowsVerifiedHostAcrossNetworkChangeAndBlocksWrongHost() {
+        val recovery = TaskRecovery()
+        val id = "a".repeat(32)
+        recovery.select("wss://192.168.1.10:8765")
+        assertTrue(recovery.verifyHost("host_alpha"))
+        recovery.observe("run_codex_task", id, "running", cli = true)
+
+        // Same verified host on a new IP keeps pending task IDs.
+        recovery.select("wss://192.168.2.20:8765")
+        assertTrue(recovery.verifyHost("host_alpha"))
+        assertEquals(listOf(id), recovery.snapshot())
+
+        // Impostor host on the same IP fails verification and must not receive task IDs.
+        assertFalse(recovery.verifyHost("host_impostor"))
+        recovery.clearPendingAndConsoles()
+        assertTrue(recovery.snapshot().isEmpty())
+    }
+
+    @Test
+    fun pairingStoreFindsCredentialByHostId() {
+        val store = InMemoryPairingStore(deviceId = "device_test_12345678")
+        val cred = PairedCredential(token = "tok_abcdef1234567890", hostId = "host_alpha", certFingerprint = "cd".repeat(32))
+        store.save("wss://192.168.1.10:8765", cred)
+        assertEquals(cred, store.findByHostId("host_alpha"))
+        assertNull(store.findByHostId("host_other"))
     }
 
     @Test

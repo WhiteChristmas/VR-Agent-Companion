@@ -15,8 +15,12 @@ import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Text
 import java.net.Inet4Address
 
-internal fun discoveredAddress(host: java.net.InetAddress, port: Int): String? =
-    if (host is Inet4Address && host.isSiteLocalAddress && port in 1..65535) "${host.hostAddress}:$port" else null
+internal fun discoveredAddress(host: java.net.InetAddress, port: Int, tls: Boolean = false): String? {
+    if (host is Inet4Address && host.isSiteLocalAddress && port in 1..65535) {
+        return if (tls) "wss://${host.hostAddress}:$port" else "${host.hostAddress}:$port"
+    }
+    return null
+}
 
 /** Browse only during address editing. A discovery result never opens a socket on its own. */
 @Composable
@@ -58,7 +62,8 @@ internal fun browseComputers(
             val callback = object : NsdManager.ServiceInfoCallback {
                 override fun onServiceUpdated(service: NsdServiceInfo) {
                     if (!active || callbacks[name] !== this) return
-                    val address = service.hostAddresses.firstNotNullOfOrNull { discoveredAddress(it, service.port) }
+                    val tls = service.attributes["tls"]?.decodeToString() == "1"
+                    val address = service.hostAddresses.firstNotNullOfOrNull { discoveredAddress(it, service.port, tls) }
                     if (address != null) addresses[name] = address else addresses.remove(name)
                 }
                 override fun onServiceLost() {

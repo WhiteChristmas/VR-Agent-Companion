@@ -48,6 +48,8 @@ class ObservedSocket:
         self.connection_id = uuid4().hex
         self.device_id = None
         self.device_name = None
+        self.host_id = ""
+        self.cert_fingerprint = ""
 
     def timing(self, asr, thinking, synthesis):
         publish(type="timing", asr=asr, thinking=thinking, synthesis=synthesis,
@@ -128,7 +130,7 @@ class Desktop:
     def disconnected(self, ws):
         publish(type="offline", peer=ws.peer, connectionId=ws.connection_id)
 
-    def listening(self, runtime):
+    def listening(self, runtime, *, tls=False, fingerprint=""):
         self.runtime = runtime
         if runtime:
             runtime.jobs.cli = cli_line
@@ -136,7 +138,9 @@ class Desktop:
                 type="warning", message=f"{engine} 合成失败，本句改用 Windows 语音。")
             runtime.jobs.observer = lambda job: publish(
                 type="tool", name="run_codex_task", id=job.key, summary=job.summary, status=job.status)
-        publish(type="listening", address=self.host + ":8765",
+        scheme = "wss://" if tls else "ws://"
+        publish(type="listening", address=scheme + self.host + ":8765",
+                tls=bool(tls), fingerprint=fingerprint or "",
                 model=(runtime.brain.model if runtime.brain else "本地指令") if runtime else "Gemini Live",
                 asr=("SenseVoice" if runtime.recognizer else "仅文字") if runtime else "Gemini Live",
                 voice=runtime.speaker.provider if runtime else "Gemini Live",

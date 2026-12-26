@@ -104,7 +104,7 @@ class VoicePipeTests(unittest.IsolatedAsyncioTestCase):
                 patch("server.install_extensions"), patch("server.AgentRuntime", return_value=runtime), \
                 patch("server.websockets.serve", connections), patch("server.discovery", return_value=nullcontext()), \
                 patch("speech.windows_speech") as fallback:
-            service = asyncio.create_task(serve("127.0.0.1", 0, None))
+            service = asyncio.create_task(serve("127.0.0.1", 0, None, tls=False))
             await asyncio.wait_for(started.wait(), 2)
             service.cancel()
             with self.assertRaises(asyncio.CancelledError):

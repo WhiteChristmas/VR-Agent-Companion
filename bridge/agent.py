@@ -455,7 +455,9 @@ class AgentSession:
                         except Exception as exc:
                             print(f"VAD unavailable ({type(exc).__name__})", flush=True)
                     await self.emit("status", state="connected", detail="本地助手已连接", audio_input=bool(self.endpoint),
-                                    vision_model=self.brain.model if self.brain else "")
+                                    vision_model=self.brain.model if self.brain else "",
+                                    host_id=getattr(self.ws, "host_id", ""),
+                                    cert_fingerprint=getattr(self.ws, "cert_fingerprint", ""))
                     if "character" in data:
                         await self.select_character(data["character"])
                     await self.jobs.resume(self, data.get("resume_tasks", []))
@@ -471,6 +473,9 @@ class AgentSession:
                         await self.emit("transcript", role="system", text="当前仅支持本地指令。" + HELP)
                     if not self.endpoint:
                         await self.emit("transcript", role="system", text="语音识别不可用，暂时请用文字。")
+                elif kind == "resume_session" and self.started:
+                    await self.jobs.resume(self, data.get("resume_tasks", []))
+                    await self.jobs.restore_consoles(self, data.get("resume_consoles"))
                 elif kind == "character" and self.started:
                     await self.select_character(data.get("id"))
                 elif kind in ("cli_read", "cli_cancel") and self.started:
