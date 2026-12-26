@@ -59,6 +59,15 @@ class VoiceViewModelTest {
     }
 
     @Test
+    fun awaitingApprovalDoesNotClaimExecution() = runTest {
+        runCurrent()
+        fakeRepo.emit(VoiceBridgeEvent.ToolUpdate("run_codex_task", "running", "等待电脑确认，请在 Windows 客户端查看请求（60 秒）。", "a", true))
+        runCurrent()
+        assertTrue(viewModel.uiState.value.taskNotice.contains("等待电脑确认"))
+        assertFalse(viewModel.uiState.value.taskNotice.contains("正在执行"))
+    }
+
+    @Test
     fun progressLinksToExactJobAndDoesNotExposeCommand() = runTest {
         runCurrent()
         val first = VoiceBridgeEvent.ToolUpdate("run_codex_task", "running", "[3s] Codex\n执行中 · git status", "a", true)

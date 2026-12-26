@@ -78,6 +78,31 @@ class Desktop:
         self.host = host
         self.runtime = None
         self.preview = None
+        self.approvals = {}
+
+    async def approve(self, ws, name, args, workspace, timeout=60):
+        """Only the private Windows IPC reader can resolve a pending decision."""
+        if len(self.approvals) >= 8:
+            return "电脑待确认请求过多，未执行。"
+        request = uuid4().hex
+        decision = asyncio.get_running_loop().create_future()
+        self.approvals[request] = decision
+        closed = asyncio.create_task(ws.wait_closed())
+        try:
+            publish(type="approval", id=request, peer=ws.peer, name=name, workspace=str(workspace),
+                    arguments=json.dumps(args, ensure_ascii=False, indent=2, allow_nan=False))
+            done, _ = await asyncio.wait((closed, decision), timeout=timeout,
+                                         return_when=asyncio.FIRST_COMPLETED)
+            if closed.done() or ws.close_code is not None:
+                return "连接已断开，未执行。"
+            if decision not in done:
+                return "电脑确认超时，未执行。"
+            return None if decision.result() else "电脑端已拒绝，未执行。"
+        finally:
+            self.approvals.pop(request, None)
+            closed.cancel()
+            publish(type="approval_end", id=request)
+            await asyncio.gather(closed, return_exceptions=True)
 
     def observe(self, ws):
         return ObservedSocket(ws)
@@ -133,6 +158,11 @@ class Desktop:
             publish(type="audition", error="试听失败。请检查本地模型、可用显存和电脑播放设备。")
 
     def command(self, data):
+        if data.get("type") == "approval_decision":
+            decision = self.approvals.get(data.get("id"))
+            if decision is not None and not decision.done():
+                decision.set_result(data.get("allow") is True)
+            return
         if not self.runtime:
             return
         kind = data.get("type")

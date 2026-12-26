@@ -15,3 +15,10 @@ export function offlineTasks(tasks, event) {
   return tasks.map(task => task.status === "running" && connectionKey(task) === connectionKey(event)
     ? {...task, status:"unknown"} : task)
 }
+
+export function approvalQueue(queue, event) {
+  if (event.type === "starting" || event.type === "stopped") return []
+  if (event.type === "approval_end") return queue.filter(item => item.id !== event.id)
+  if (event.type === "approval" && !queue.some(item => item.id === event.id)) return [...queue,event]
+  return queue
+}

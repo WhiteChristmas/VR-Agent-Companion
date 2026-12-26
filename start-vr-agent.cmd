@@ -9,6 +9,7 @@ if not defined NAIWA_IP (
     exit /b 1
 )
 echo VR Agent Companion - use only on a trusted private network.
+echo LAN PC tool requests require the Windows control center instead of this launcher.
 echo Headset address: %NAIWA_IP%:8765
 echo Keep this window open. Press Ctrl+C to stop.
 uv run python -u server.py --host "%NAIWA_IP%" --port 8765

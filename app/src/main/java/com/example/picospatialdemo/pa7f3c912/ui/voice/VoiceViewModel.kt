@@ -406,7 +406,12 @@ class VoiceViewModel(
                     }
                     val label = if (event.name == "run_codex_task") "Codex" else "电脑任务"
                     val elapsed = Regex("""^\[\d+(?:\.\d+)?s]""").find(event.summary)?.value.orEmpty()
-                    val step = if (event.name == "run_codex_task") codexStep(event.summary) else null
+                    val step = when {
+                        event.summary.contains("等待电脑确认") -> "等待电脑确认，请打开 Windows 客户端"
+                        event.summary == "正在准备…" -> "正在准备"
+                        event.name == "run_codex_task" -> codexStep(event.summary)
+                        else -> null
+                    }
                     val notice = when (event.status) {
                         "running" -> "$label ${step ?: "正在执行"} $elapsed".trim()
                         "done" -> "$label 已完成 $elapsed".trim()

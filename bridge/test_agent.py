@@ -81,6 +81,17 @@ class AgentTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(timing["asr"])
         self.assertEqual(timing["total"], timing["thinking"] + timing["synthesis"])
 
+    async def test_refused_tool_stops_turn_without_retry(self):
+        async def answer(history, text, facts, execute):
+            await execute("open_on_pc", {"target": "test"})
+            await execute("run_dev_command", {"command": "test"})
+
+        self.agent.execute = AsyncMock(return_value={"denied": True, "error": "电脑端已拒绝，未执行。"})
+        self.brain.answer.side_effect = answer
+        await self.agent.respond("打开应用")
+        self.agent.execute.assert_awaited_once()
+        self.assertIn("已拒绝", self.agent.history[-1][1])
+
     async def test_stop_ends_model_turn_without_retry(self):
         started = asyncio.Event()
 

@@ -2,7 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {record,display,labels} from "./cli.mjs"
-import {updateClients,offlineTasks} from "./connections.mjs"
+import {updateClients,offlineTasks,approvalQueue} from "./connections.mjs"
 
 test("late disconnect preserves the new socket and its tasks at the same IP",()=>{
   const old={peer:"192.0.2.5",connectionId:"old",type:"status"}
@@ -90,4 +90,13 @@ test("unknown CLI events and non-JSON lines stay readable",()=>{
   for(const line of ["unexpected",JSON.stringify({type:"future.event"}),"null"]){
     assert.equal(display(cli("a",line),"console")[1],line)
   }
+})
+
+test("same-IP approvals are distinct and stale decisions disappear",()=>{
+  const first={type:"approval",id:"one",peer:"192.0.2.5"}
+  const second={...first,id:"two"}
+  const pending=approvalQueue(approvalQueue([],first),second)
+  assert.deepEqual(approvalQueue(pending,first),[first,second])
+  assert.deepEqual(approvalQueue(pending,{type:"approval_end",id:"one"}),[second])
+  assert.deepEqual(approvalQueue(pending,{type:"stopped"}),[])
 })

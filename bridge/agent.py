@@ -42,6 +42,10 @@ def final_reply(reply, outcomes):
     return reply
 
 
+class ToolDenied(Exception):
+    """End the turn without letting the model retry a denied operation."""
+
+
 class TaskStopped(Exception):
     """End this model turn without sending a stopped command back for retry."""
 
@@ -160,10 +164,10 @@ class AgentSession:
         try:
             extra = {}
             if job:
-                await self.jobs.publish(job, "正在执行…", "running", starting=True)
+                await self.jobs.publish(job, "正在准备…", "running", starting=True)
                 extra["on_cli"] = lambda stream, line: self.jobs.record(job, stream, line)
             else:
-                await update("正在执行…")
+                await update("正在准备…")
                 await self.mood("working")
             result = await self.execute(name, args, self.workspace, on_progress=update, **extra)
         except asyncio.CancelledError:
@@ -305,6 +309,8 @@ class AgentSession:
                 async def execute_turn(name, args):
                     await stop_lead()
                     result = await self.run_tool(name, args)
+                    if result.get("denied"):
+                        raise ToolDenied(result["error"])
                     if name == "run_codex_task" and result.get("cancelled"):
                         raise TaskStopped
                     if name != "local_time":
@@ -324,6 +330,9 @@ class AgentSession:
                             and not re.search(r"任务|执行|打开|修改|提交|启动|命令|文件|项目|codex", text, re.I)):
                         options["on_text"] = on_text
                     reply = await brain.answer(self.history, text, facts, execute_turn, **options)
+                except ToolDenied as exc:
+                    reply = str(exc)
+                    local = True
                 except TaskStopped:
                     reply = STOPPED
                     local = True

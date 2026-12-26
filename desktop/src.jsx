@@ -5,7 +5,7 @@ import {LayoutGrid,MessageCircle,Layers,Brain,Settings,Glasses,Box,ArrowUpRight,
 import {Avatar} from "./Avatar"
 import {Console} from "./Console"
 import {record,labels} from "./cli.mjs"
-import {connectionKey,updateClients,offlineTasks} from "./connections.mjs"
+import {connectionKey,updateClients,offlineTasks,approvalQueue} from "./connections.mjs"
 import "./styles.css"
 
 // Keep the Windows process pipe independent of the user's console code page.
@@ -52,7 +52,27 @@ function VoiceStudio({service,preview,update}){
 }
 const names={run_codex_task:"Codex 任务",run_dev_command:"电脑命令",local_time:"查询时间",read_workspace_file:"读取文件",list_workspace_files:"查看目录",open_on_pc:"打开应用"}
 const characters={naiwa:"奶蛙",whale:"DeepSeek 大肥鱼",dragon:"GPT 龙娘"}
+function Approval({request,count}){
+  const [reviewed,review]=useState(false)
+  const [sent,lock]=useState(false)
+  function decide(allow){
+    if(sent || (allow && !reviewed))return
+    lock(true)
+    send("approval_decision",{id:request.id,allow})
+  }
+  return <section className="approval" aria-label="电脑操作确认">
+    <h3>允许{names[request.name]||request.name}？ <small>{request.peer} · 待确认 {count} 项</small></h3>
+    <p>核对来源和全部参数。60 秒内未确认将自动拒绝。</p>
+    <pre dir="ltr">{request.workspace}{"\n"}{request.name}{"\n"}{request.arguments}</pre>
+    <div><label><input type="checkbox" checked={reviewed} onChange={e=>review(e.target.checked)}/> 我已核对本次操作</label>
+      <button disabled={sent} onClick={()=>decide(false)}>拒绝</button>
+      <button className="primary" disabled={sent||!reviewed} onClick={()=>decide(true)}>允许一次</button>
+    </div>
+  </section>
+}
+
 function App(){
+  const [pending,setPending]=useState([])
   const [role,choose]=useState(()=>Object.hasOwn(characters,localStorage.getItem("role"))?localStorage.getItem("role"):"naiwa")
   const title=characters[role]
   function selectRole(id){choose(id);localStorage.setItem("role",id)}
@@ -70,6 +90,7 @@ function App(){
     const receive=({data:e})=>{
       const time=new Date().toLocaleTimeString("zh-CN",{hour12:false})
       function log(msg){L(old=>[time+"   "+msg,...old].slice(0,100))}
+      if(["approval","approval_end","starting","stopped"].includes(e.type))setPending(old=>approvalQueue(old,e))
       switch(e.type){
         case "character":if(Object.hasOwn(characters,e.id))choose(e.id);break
         case "audition":update(e);break
@@ -120,12 +141,13 @@ function App(){
   }
   const empty=<div className="empty"><Layers size={30}/><b>还没有任务</b><span>连上头显后，试着问「现在几点了？」</span></div>
   if(mini)return <div className="mini"><button onClick={()=>send("mini")}><ChevronLeft/>控制台</button>{avatar}
-    {live?<button className="caption" onClick={()=>{openCli(live.id);send("mini")}}>Codex · {live.stage||"执行中"}</button>:<b>{title} · {connected?"已连接":status[service.type]}</b>}</div>
+    {pending.length?<button className="caption" onClick={()=>send("mini")}>有电脑操作待确认</button>:live?<button className="caption" onClick={()=>{openCli(live.id);send("mini")}}>Codex · {live.stage||"执行中"}</button>:<b>{title} · {connected?"已连接":status[service.type]}</b>}</div>
   return <><aside><div className="brand"><img src="companion.png" alt=""/><div>VR Agent<small>Companion</small></div></div>
    {[0,1,2,6,3,4,5].map(i=>{const [name,Icon]=pages[i];return <button key={i} className={page===i?"selected":""} onClick={()=>i===6?openCli(live?.id||jobs[0]?.id):go(i)}><Icon/>{name}{i===2&&running>0&&<small>{running}</small>}{i===6&&live&&<Radio/>}</button>})}
    <div className="bottom"><button onClick={()=>send("mini")}><PictureInPicture2/>迷你窗口</button><small>Windows · v{version}</small></div></aside>
    <main><header><h1>{pages[page][0]}</h1><span className={"pill "+(online?"online":"")}><span/>{status[service.type]}</span>
     <button onClick={()=>send("hide")} title="隐藏到系统托盘"><Minus/>收起到托盘</button></header>
+    {pending.length>0&&<Approval key={pending[0].id} request={pending[0]} count={pending.length}/>}
     {warning&&<div className="warning" onClick={()=>W("")}>{warning} ×</div>}
     {page===6&&<Console jobs={jobs} selected={selected} select={select} stop={stop}/>}
     {page===0&&<>

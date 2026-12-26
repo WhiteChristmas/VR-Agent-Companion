@@ -27,7 +27,7 @@
 The **PICO Space Pro** client renders the 3D companion and spatial controls in Kotlin with the PICO Spatial SDK and SpatialUI. The **Windows agent** manages speech, model requests, project memory and tools. The headset can connect in text mode before you grant microphone access.
 
 > [!IMPORTANT]
-> Use a trusted private network. The headset connection is unencrypted and grants access to PC tools without a pairing challenge.
+> Use a trusted private network. The headset connection is unencrypted and does not authenticate devices. Conversation, saved memory and resumed jobs are outside the tool approval gate.
 
 Existing installs keep the same Android application ID, bridge settings, SQLite memory and character assets. The previous launcher still works.
 
@@ -59,6 +59,11 @@ Rebuild the new assets with `uv run --project bridge python tools/animate_naiwa.
 
 ## Windows control center
 
+**5.2.0 · One-time tool approval**. Open the Windows control center from the tray when the headset shows 等待电脑确认. Check the source IP, workspace and full arguments, tick the review box, then choose 允许一次 or 拒绝. Each approval applies to one tool invocation, including any steps performed inside that Codex job or command. IP addresses are informational only. Pending requests expire after 60 seconds and are dropped on disconnect. An already authorized Codex job can finish offline.
+
+All three bridge modes check file reads, directory listings, launches, commands, Codex and extensions. Local time remains available. The standalone console launcher has no approval UI, so it declines LAN tool calls and permits direct non-browser loopback tools only. Ordinary chat still works. Restart the desktop client to load both the new UI and bridge. Tests used simulated decisions, sockets and tools. No physical headset or live PC command was used for approval testing.
+
+
 **5.0.5** tracks headset connections separately when their IP addresses match. A delayed disconnect from the old socket preserves the new connection, its avatar state and its running tasks. Tests simulated overlapping connections and repeated status events. Physical Wi-Fi reconnection was not tested.
 
 <img align="right" src="docs/images/mini.png" width="168" alt="迷你窗口中的奶蛙和头显连接状态">
@@ -67,7 +72,7 @@ Choose **迷你窗口** to keep Naiwa above other windows. During a Codex task, 
 
 Once the bridge environment and local avatar are set up, run `powershell -ExecutionPolicy Bypass -File desktop\build.ps1` from the repository root (Windows x64, Node/npm, .NET Framework 4.8 and WebView2 Runtime). Double-click `desktop\build\VRCompanion.exe` in place. Rebuild after replacing the character asset. The first build downloads a checksum-pinned WebView2 SDK and the dependencies in the npm lockfile.
 
-Use this app or the console launcher, one at a time. The app starts its own bridge on port 8765 on the preferred Private IPv4 network. **Only use on a trusted LAN. The headset endpoint grants access to PC tools without a pairing challenge.** No desktop management port is opened. Closing the window hides it. Double-click the tray icon to restore it or right-click to quit and stop the service. Windows login startup is opt-in.
+Use this app or the console launcher, one at a time. The app starts its own bridge on port 8765 on the preferred Private IPv4 network. **Only use on a trusted LAN. PC actions require review in the Windows client. Device pairing is not yet available.** No desktop management port is opened. Closing the window hides it. Double-click the tray icon to restore it or right-click to quit and stop the service. Windows login startup is opt-in.
 
 The desktop shows recent transcripts and tasks in RAM, including Codex jobs that outlive a headset connection. Stopping Codex does not undo earlier changes. Project memories use the same SQLite store as the headset. The model and voice fields apply to the current service session only. The always-on-top mini window and action previews run on this PC.
 

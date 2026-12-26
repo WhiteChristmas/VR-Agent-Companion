@@ -10,6 +10,7 @@ import os
 import time
 import uuid
 from datetime import datetime
+from ipaddress import ip_address
 from pathlib import Path
 from typing import Any
 
@@ -81,12 +82,36 @@ async def send_json(ws: ServerConnection, payload: dict[str, Any]) -> None:
         await ws.send(json.dumps(payload, ensure_ascii=False))
 
 
+def guarded_executor(ws, desktop, execute):
+    """Bind each approval to this socket and one immutable snapshot of the arguments."""
+    async def guarded(name, args, workspace, on_progress=None, **kwargs):
+        if name != "local_time":
+            encoded = json.dumps(args, ensure_ascii=False, allow_nan=False)
+            if len(encoded) > 16384:
+                return {"error": "工具参数过长，无法完整确认，未执行。", "denied": True}
+            args = json.loads(encoded)
+            if desktop:
+                if on_progress:
+                    await on_progress("等待电脑确认，请在 Windows 客户端查看请求（60 秒）。")
+                error = await desktop.approve(ws, name, args, workspace)
+                if ws.close_code is not None:
+                    error = "连接已断开，未执行。"
+                if error:
+                    return {"error": error, "denied": True}
+            elif (not ws.remote_address or not ip_address(ws.remote_address[0]).is_loopback
+                  or getattr(ws, "request", None) and "Origin" in ws.request.headers):
+                return {"error": "请使用 Windows 客户端确认电脑操作，未执行。", "denied": True}
+        return await execute(name, args, workspace, on_progress=on_progress, **kwargs)
+    return guarded
+
+
 class BridgeSession:
     """Manages one VR WebSocket client and its paired Gemini 4 Live session."""
 
     def __init__(self, ws: ServerConnection, client: genai.Client, workspace: Path) -> None:
         self.ws = ws
         self.client = client
+        self.execute = execute_tool
         self.workspace = workspace
         self.muted = False
         self.session: Any = None
@@ -173,7 +198,7 @@ class BridgeSession:
 
     @staticmethod
     def _format_tool_result_summary(result: dict[str, Any], elapsed_sec: int) -> str:
-        if "error" in result and len(result) == 1:
+        if "error" in result:
             return f"[{elapsed_sec}s] {result['error']}"[:280]
         if "stdout" in result or "stderr" in result:
             stdout = str(result.get("stdout") or "").strip()
@@ -198,10 +223,10 @@ class BridgeSession:
             or call_args.get("relative_dir")
             or json.dumps(call_args, ensure_ascii=False)
         )[:120]
-        log_event(f"TOOL START: {call_name} args={json.dumps(call_args, ensure_ascii=False)}")
+        log_event(f"TOOL START: {call_name}")
         await send_json(
             self.ws,
-            {"type": "tool", "id": call_key, "name": call_name, "status": "running", "summary": f"[0s] {initial_preview}"},
+            {"type": "tool", "id": call_key, "name": call_name, "status": "running", "summary": f"[0s] 正在准备 · {initial_preview}"},
         )
         started = time.monotonic()
 
@@ -216,9 +241,9 @@ class BridgeSession:
             extra = {}
             if call_name == "run_codex_task" and getattr(self.ws, "cli", None):
                 extra["on_cli"] = lambda stream, line: self.ws.cli(call_key, stream, line)
-            result = await execute_tool(call_name, call_args, self.workspace, on_progress=emit_progress, **extra)
+            result = await self.execute(call_name, call_args, self.workspace, on_progress=emit_progress, **extra)
             elapsed = int(time.monotonic() - started)
-            status = "error" if ("error" in result and len(result) == 1) or int(result.get("exit_code", 0)) != 0 else "done"
+            status = "error" if "error" in result or int(result.get("exit_code", 0)) != 0 else "done"
             log_event(f"TOOL {status.upper()}: {call_name} ({elapsed}s) -> {json.dumps(result, ensure_ascii=False)[:240]}")
             summary = self._format_tool_result_summary(result, elapsed)
             await send_json(
@@ -354,6 +379,7 @@ async def serve(host: str, port: int, workspace: Path, desktop=None) -> None:
             bridge = BridgeSession(ws, client, workspace)
         else:
             bridge = runtime.session(ws)
+        bridge.execute = guarded_executor(ws, desktop, bridge.execute)
         try:
             await send_json(ws, {"type": "status", "state": "ready", "detail": f"Connected to bridge ({workspace})"})
             await bridge.handle_client_messages()
