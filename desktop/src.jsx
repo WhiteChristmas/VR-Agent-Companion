@@ -4,7 +4,7 @@ import {createRoot} from "react-dom/client"
 import {LayoutGrid,MessageCircle,Layers,Brain,Settings,Glasses,Box,ArrowUpRight,AudioLines,Terminal,Mic,Power,Check,Clock3,ChevronRight,PictureInPicture2,Minus,Plus,Trash2,Radio,Copy,Wifi,ChevronLeft,AlertCircle,LoaderCircle,Sparkles} from "lucide-react"
 import {Avatar} from "./Avatar"
 import {Console} from "./Console"
-import {record,labels} from "./cli.mjs"
+import {record,labels,isActiveStatus} from "./cli.mjs"
 import {connectionKey,updateClients,offlineTasks,approvalQueue,pairQueue} from "./connections.mjs"
 import "./styles.css"
 
@@ -105,9 +105,9 @@ function App(){
   function stop(id){if(confirm("停止本次 Codex 任务？已完成的修改会保留。"))send("cancel",{id})}
   const [page,go]=useState(0),[service,S]=useState({type:"starting"}),[clients,C]=useState({}),[tasks,T]=useState([]),[chat,H]=useState([]),[pet,P]=useState({}),[memory,M]=useState({items:[]}),[note,N]=useState(""),[auto,A]=useState(false),[mini,B]=useState(false),[warning,W]=useState(""),[copied,copy]=useState(false),[logs,L]=useState([])
   const peers=[...new Set(Object.values(clients))],connected=peers.length>0,online=service.type==="listening"
-  const running=tasks.filter(t=>t.status==="running").length
+  const running=tasks.filter(t=>isActiveStatus(t.status)).length
   const jobs=tasks.filter(t=>t.name==="run_codex_task")
-  const live=jobs.find(t=>t.status==="running")
+  const live=jobs.find(t=>isActiveStatus(t.status))
   useEffect(()=>{
     const receive=({data:e})=>{
       const time=new Date().toLocaleTimeString("zh-CN",{hour12:false})
@@ -123,7 +123,7 @@ function App(){
         case "starting": measure(null);update(null);W("");S(e);break
         case "listening":S(e);setCodexInfo(e.codexInfo||null);log("已监听 "+e.address);break
         case "stopped": S(e);C({});P({});M({items:[]});setDevices([]);log("服务已停止")
-          T(old=>old.map(t=>t.status==="running"?{...t,status:"unknown"}:t));break
+          T(old=>old.map(t=>isActiveStatus(t.status)?{...t,status:"unknown"}:t));break
         case "status":if(e.state==="connected"){C(old=>updateClients(old,e));log("头显已连接 "+e.peer)}break
         case "offline":
           C(old=>updateClients(old,e))
@@ -151,9 +151,9 @@ function App(){
   }}><Power/>{online?"停止服务":"启动服务"}</button>
   const systems=[["语音识别",Mic,service.asr],["语音合成",AudioLines,service.voice],["语言模型",Brain,service.model],["电脑工具",Terminal,online?(codexInfo?.available?(codexInfo.version?"Codex "+codexInfo.version:"Codex CLI"):(service.codex?"Codex CLI":"未找到 Codex")):""]]
   function task(t,detail){
-    const Icon=t.status==="done"?Check:t.status==="running"?LoaderCircle:AlertCircle
+    const Icon=t.status==="done"?Check:t.status==="awaiting_approval"?Clock3:t.status==="running"?LoaderCircle:AlertCircle
     if(t.name==="run_codex_task"){
-      const hint=t.status==="running"?t.stage||t.summary:t.summary
+      const hint=isActiveStatus(t.status)?t.stage||t.summary:t.summary
       return <div key={t.id} className="line jump" onClick={()=>openCli(t.id)}>
         <i className={t.status}><Terminal/></i>
         <div className="cliStage"><b>Codex · {labels[t.status]} {t.failures>0&&<strong>{t.failures} 条命令失败</strong>}</b>

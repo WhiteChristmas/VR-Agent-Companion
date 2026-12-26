@@ -161,10 +161,11 @@ private fun TranscriptBubble(message: TranscriptMessage, characterName: String) 
 private fun ToolCard(tool: ToolActivity, openConsole: (String) -> Unit) {
     val colors = PicoTheme.colorScheme
     val (label, tint) = when (tool.status) {
+        "awaiting_approval" -> "等待确认" to colors.alert
         "running" -> "执行中" to colors.alert
         "error" -> "执行失败" to colors.error
         "cancelled" -> "已停止" to colors.labelSecondary
-        "unknown" -> "结果待确认" to colors.labelSecondary
+        "unknown" -> "结果未知" to colors.labelSecondary
         "done" -> "已完成" to colors.interaction
         else -> tool.status to colors.labelSecondary
     }

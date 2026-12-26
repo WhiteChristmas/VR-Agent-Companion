@@ -820,6 +820,33 @@ class VoiceViewModelTest {
         assertFalse(viewModel.uiState.value.isPaired)
         assertFalse(fakeRepo.paired)
     }
+
+    @Test
+    fun taskStatesKeepSingleRecordPerIdAndDoNotResendWhenUnknown() = runTest {
+        runCurrent()
+        val id = "c".repeat(32)
+        fakeRepo.emit(VoiceBridgeEvent.Status(ConnectionPhase.CONNECTED, "ready"))
+        fakeRepo.emit(VoiceBridgeEvent.ToolUpdate("run_codex_task", "awaiting_approval", "等待电脑确认", id, true))
+        runCurrent()
+        assertEquals(1, viewModel.uiState.value.toolActivities.size)
+        assertEquals("awaiting_approval", viewModel.uiState.value.toolActivities[0].status)
+        assertTrue(viewModel.uiState.value.taskNotice.contains("等待电脑确认"))
+
+        fakeRepo.emit(VoiceBridgeEvent.ToolUpdate("run_codex_task", "running", "[1s] Codex\n执行中 · git status", id, true))
+        runCurrent()
+        assertEquals(1, viewModel.uiState.value.toolActivities.size)
+        assertEquals("running", viewModel.uiState.value.toolActivities[0].status)
+
+        fakeRepo.emit(VoiceBridgeEvent.Status(ConnectionPhase.DISCONNECTED, "lost"))
+        runCurrent()
+        assertEquals(1, viewModel.uiState.value.toolActivities.size)
+        assertEquals("unknown", viewModel.uiState.value.toolActivities[0].status)
+
+        fakeRepo.emit(VoiceBridgeEvent.ToolUpdate("run_codex_task", "done", "[5s] done", id, true))
+        runCurrent()
+        assertEquals(1, viewModel.uiState.value.toolActivities.size)
+        assertEquals("done", viewModel.uiState.value.toolActivities[0].status)
+    }
 }
 
 private class FakeVoiceAgentRepository : VoiceAgentRepository {

@@ -12,7 +12,7 @@ export function updateClients(clients, event) {
 }
 
 export function offlineTasks(tasks, event) {
-  return tasks.map(task => task.status === "running" && connectionKey(task) === connectionKey(event)
+  return tasks.map(task => (task.status === "running" || task.status === "awaiting_approval") && connectionKey(task) === connectionKey(event)
     ? {...task, status:"unknown"} : task)
 }
 

@@ -110,3 +110,20 @@ test("same-IP pairing requests are distinct, deduplicated and cleared on stop",(
   assert.deepEqual(pairQueue(pending,{type:"starting"}),[])
   assert.deepEqual(pairQueue(pending,{type:"stopped"}),[])
 })
+
+test("one task ID transitions cleanly across awaiting_approval, running, unknown and final states",()=>{
+  const id="job_one"
+  let tasks=[]
+  for(const status of ["awaiting_approval","running","unknown","done"]){
+    tasks=record(tasks,{type:"tool",name:"run_codex_task",id,status,connectionId:"c1",peer:"192.0.2.9"},now)
+    assert.equal(tasks.length,1)
+    assert.equal(tasks[0].status,status)
+  }
+  assert.equal(labels.awaiting_approval,"等待确认")
+  assert.equal(labels.running,"执行中")
+  assert.equal(labels.cancelled,"已停止")
+  assert.equal(labels.error,"执行失败")
+  assert.equal(labels.unknown,"结果待确认")
+  const awaiting=[{type:"tool",id:"job_two",status:"awaiting_approval",connectionId:"c1",peer:"192.0.2.9"}]
+  assert.equal(offlineTasks(awaiting,{type:"offline",connectionId:"c1",peer:"192.0.2.9"})[0].status,"unknown")
+})

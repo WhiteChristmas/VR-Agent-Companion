@@ -233,7 +233,7 @@ class VoiceViewModel(
                 val state = _uiState.value
                 val task = state.toolActivities.find { it.callId == event.id && it.cli && it.name == "run_codex_task" }
                 if (state.phase != ConnectionPhase.CONNECTED || task == null ||
-                    (event.cancel && task.status != "running")) return
+                    (event.cancel && task.status !in setOf("running", "awaiting_approval"))) return
                 val page = state.console?.takeIf { it.callId == event.id && it.mode == event.mode }
                     ?: VoiceBridgeEvent.CliPage(event.id, event.mode)
                 _uiState.update { it.copy(console = page) }
@@ -320,7 +320,10 @@ class VoiceViewModel(
                             event.phase == ConnectionPhase.ERROR
                         ) {
                             it.toolActivities.map { tool ->
-                                tool.copy(cli = false, status = if (tool.status == "running") "unknown" else tool.status)
+                                tool.copy(
+                                    cli = false,
+                                    status = if (tool.status in setOf("running", "awaiting_approval")) "unknown" else tool.status,
+                                )
                             }
                         } else it.toolActivities,
                     )
@@ -419,7 +422,7 @@ class VoiceViewModel(
                         state.toolActivities.toMutableList().apply {
                             add(entry)
                             if (size > 30) {
-                                val inactive = indexOfFirst { it.status != "running" }
+                                val inactive = indexOfFirst { it.status !in setOf("running", "awaiting_approval") }
                                 removeAt(inactive.coerceAtLeast(0))
                             }
                         }
@@ -427,26 +430,29 @@ class VoiceViewModel(
                     val label = if (event.name == "run_codex_task") "Codex" else "电脑任务"
                     val elapsed = Regex("""^\[\d+(?:\.\d+)?s]""").find(event.summary)?.value.orEmpty()
                     val step = when {
-                        event.summary.contains("等待电脑确认") -> "等待电脑确认，请打开 Windows 客户端"
+                        event.status == "awaiting_approval" || event.summary.contains("等待电脑确认") ->
+                            "等待电脑确认，请打开 Windows 客户端"
                         event.summary == "正在准备…" -> "正在准备"
                         event.name == "run_codex_task" -> codexStep(event.summary)
                         else -> null
                     }
                     val notice = when (event.status) {
+                        "awaiting_approval" -> "$label 等待电脑确认，请打开 Windows 客户端"
                         "running" -> "$label ${step ?: "正在执行"} $elapsed".trim()
                         "done" -> "$label 已完成 $elapsed".trim()
                         "cancelled" -> "$label 已停止 $elapsed".trim()
                         "error" -> "$label 执行失败，请查看任务详情"
+                        "unknown" -> "$label 结果未知，请核对电脑，切勿盲目重试"
                         else -> ""
                     }
                     state.copy(toolActivities = updated, taskNotice = notice,
                         noticeConsoleId = event.callId.takeIf { event.cli && it.isNotBlank() && event.name == "run_codex_task" })
                 }
                 noticeExpiry?.cancel()
-                if (event.status != "running") noticeExpiry = viewModelScope.launch {
+                if (event.status !in setOf("running", "awaiting_approval")) noticeExpiry = viewModelScope.launch {
                     delay(10_000)
                     _uiState.update { state ->
-                        val count = state.toolActivities.count { it.status == "running" }
+                        val count = state.toolActivities.count { it.status in setOf("running", "awaiting_approval") }
                         state.copy(taskNotice = if (count > 0) "还有 $count 个任务正在执行" else "", noticeConsoleId = null)
                     }
                 }

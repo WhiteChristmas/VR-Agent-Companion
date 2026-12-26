@@ -1,5 +1,6 @@
 // Keep bounded, per-process scrollback.
-export const labels={running:"执行中",done:"已完成",cancelled:"已停止",error:"执行失败",unknown:"结果待确认"}
+export const labels={awaiting_approval:"等待确认",running:"执行中",done:"已完成",cancelled:"已停止",error:"执行失败",unknown:"结果待确认"}
+export const isActiveStatus=status=>status==="running"||status==="awaiting_approval"
 const MAX_CHARS=32*1024*1024, MAX_LINES=20000
 
 export function record(tasks,event,time) {
@@ -8,8 +9,8 @@ export function record(tasks,event,time) {
     const next={...current,...event,time,started:current?.started||time}
     const rows=[next,...tasks.filter(t=>t.id!==event.id)]
     if(rows.length>100){
-      const inactive=rows.findLastIndex(t=>t.status!=="running")
-      rows.splice(inactive,1) // -1 removes the oldest row if all are running.
+      const inactive=rows.findLastIndex(t=>!isActiveStatus(t.status))
+      rows.splice(inactive,1) // -1 removes the oldest row if all are active.
     }
     return rows
   }
@@ -45,7 +46,7 @@ export function record(tasks,event,time) {
   // Evict oldest inactive buffers first. Keep the task row and make loss explicit.
   let remaining=MAX_CHARS,lines=MAX_LINES
   const priority=[next,...list.filter(t=>t!==next)]
-  priority.sort((a,b)=>Number(b.status==="running")-Number(a.status==="running"))
+  priority.sort((a,b)=>Number(isActiveStatus(b.status))-Number(isActiveStatus(a.status)))
   for(const t of priority){
     if(!t.entries?.length)continue
     let pos=t.entries.length

@@ -31,7 +31,7 @@ internal class TaskRecovery {
     @Synchronized fun observe(name: String, id: String, status: String, cli: Boolean = false) {
         if (name != "run_codex_task" || id.length != 32 || address == null) return
         finished.remove(id)
-        if (status == "running") {
+        if (status == "running" || status == "awaiting_approval") {
             pending.add(id)
             if (pending.size > 30) pending.remove(pending.first())
         } else {

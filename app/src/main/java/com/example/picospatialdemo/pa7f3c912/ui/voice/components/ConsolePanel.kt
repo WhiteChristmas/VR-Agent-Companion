@@ -44,7 +44,7 @@ internal fun ConsolePanel(
         if (selected != job.callId) select(job.callId)
     }
     val index = jobs.indexOf(job)
-    val running = job.status == "running"
+    val running = job.status in setOf("running", "awaiting_approval")
     val connected = job.cli && state.phase == ConnectionPhase.CONNECTED
     var mode by remember(job.id) { mutableStateOf("console") }
     var follow by remember(job.id, mode) { mutableStateOf(true) }
@@ -82,11 +82,12 @@ internal fun ConsolePanel(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = { select(jobs[index - 1].callId) }, enabled = index > 0, size = ButtonDefaults.Small) { Text("上一个") }
             val status = when (job.status) {
+                "awaiting_approval" -> "等待确认"
                 "done" -> "已完成"
                 "error" -> "执行失败"
                 "cancelled" -> "已停止"
                 "running" -> "执行中"
-                else -> "结果待确认"
+                else -> "结果未知"
             }
             Text("Codex  ${index + 1}/${jobs.size} · $status", modifier = Modifier.weight(1f),
                 style = PicoTheme.typography.titleSmall, color = if (job.status == "error") colors.error else colors.labelPrimary)

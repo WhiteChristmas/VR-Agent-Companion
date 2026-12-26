@@ -28,7 +28,7 @@ class Job:
     device_id: str | None = None
 
     def cancel(self):
-        if self.status == "running" and not self.cancel_requested and self.task:
+        if self.status in ("running", "awaiting_approval") and not self.cancel_requested and self.task:
             self.cancel_requested = True
             self.task.cancel()
 
@@ -73,9 +73,9 @@ class CodexJobs:
 
     def finish(self, job):
         self.active.pop(job.key, None)
-        if job.status == "running":
+        if job.status in ("running", "awaiting_approval"):
             job.status = "unknown"
-            job.summary = "任务已中止，请核对工作区。"
+            job.summary = "任务结果未知，请核对电脑工作区。"
             if self.observer:
                 self.observer(job)
         job.owner = None
@@ -148,7 +148,7 @@ class CodexJobs:
                                  summary="未找到可恢复的任务，未重新执行。请核对电脑上的结果。")
                 continue
             job.reader = owner.console_session
-            if job.status == "running":
+            if job.status in ("running", "awaiting_approval"):
                 if job.owner is not None:
                     job.owner.tasks.discard(job.task)
                 job.owner = owner

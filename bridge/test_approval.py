@@ -97,3 +97,16 @@ class ApprovalTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((await headless("open_on_pc", {}, Path.cwd()))["denied"])
         self.execute.assert_not_called()
         self.publish.assert_not_called()
+
+    async def test_approval_transitions_same_task_from_awaiting_to_running(self):
+        events = []
+
+        async def on_progress(summary, status="running"):
+            events.append((status, summary))
+
+        task = asyncio.create_task(self.run("run_codex_task", {"prompt": "check"}, Path.cwd(), on_progress=on_progress))
+        await asyncio.sleep(0)
+        self.assertEqual("awaiting_approval", events[0][0])
+        self.decide(next(iter(self.ui.approvals)), True)
+        self.assertEqual("ok", (await task)["stdout"])
+        self.assertEqual("running", events[1][0])

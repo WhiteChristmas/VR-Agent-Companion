@@ -8,6 +8,7 @@
 - 已覆盖过期、拒绝、重复请求、断线竞争、独立控制台拒绝、同 IP 双设备隔离与撤销后重连自动化测试。
 - **P2 可信重连**：桥接层默认启用 TLS 1.2+（`wss://`），自动生成并经 Windows DPAPI 加密持久化 ECDSA P-256 宿主证书；配对时绑定证书指纹与 `host_id`；局域网发现广播 TLS 与指纹摘要；头显端默认对非回环地址使用 `wss://` 并校验证书指纹（拒绝降级为明文），改用两步 `start` → 身份校验 → `resume_session` 恢复任务，避免错连同名电脑泄露任务 ID；`CodexJobs` 按配对设备 ID 隔离恢复与日志读取。真机配对与跨 Wi-Fi 切换验收仍待完成。
 - **C1 Codex 检测**：新增 `bridge/codex_detect.py` 统一托盘与桥接的 Codex CLI 路径解析，覆盖 `CODEX_PATH`、PATH、Windows 应用商店（`WindowsApps`/`Packages`）、全局 npm、多版本去重提示与缺失状态；桌面设置页展示实际路径、版本、来源及「重新检测」按钮，仅调用 `--version`，不执行任务。
+- **C2 可解释的任务状态**：两端统一区分 `awaiting_approval`（等待确认）、`running`（执行中）、`cancelled`（已停止）、`error`（执行失败）、`done`（已完成）与 `unknown`（结果未知），同一个任务 ID 始终映射到单条记录；审批等待与执行状态在断线或无回执时转为 `unknown` 且禁止盲目重发，并保留日志与任务恢复能力。
 
 ## 5.3.0 · 角色展示与团队协作
 

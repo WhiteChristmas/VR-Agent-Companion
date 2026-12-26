@@ -84,6 +84,15 @@ async def send_json(ws: ServerConnection, payload: dict[str, Any]) -> None:
         await ws.send(json.dumps(payload, ensure_ascii=False))
 
 
+async def _emit_progress(on_progress, message: str, status: str = "running") -> None:
+    if not on_progress:
+        return
+    try:
+        await on_progress(message, status=status)
+    except TypeError:
+        await on_progress(message)
+
+
 def guarded_executor(ws, desktop, execute):
     """Bind each approval to this socket and one immutable snapshot of the arguments."""
     async def guarded(name, args, workspace, on_progress=None, **kwargs):
@@ -93,13 +102,13 @@ def guarded_executor(ws, desktop, execute):
                 return {"error": "工具参数过长，无法完整确认，未执行。", "denied": True}
             args = json.loads(encoded)
             if desktop:
-                if on_progress:
-                    await on_progress("等待电脑确认，请在 Windows 客户端查看请求（60 秒）。")
+                await _emit_progress(on_progress, "等待电脑确认，请在 Windows 客户端查看请求（60 秒）。", "awaiting_approval")
                 error = await desktop.approve(ws, name, args, workspace)
                 if ws.close_code is not None:
                     error = "连接已断开，未执行。"
                 if error:
                     return {"error": error, "denied": True}
+                await _emit_progress(on_progress, "已获电脑确认，正在执行…", "running")
             elif (not ws.remote_address or not ip_address(ws.remote_address[0]).is_loopback
                   or getattr(ws, "request", None) and "Origin" in ws.request.headers):
                 return {"error": "请使用 Windows 客户端确认电脑操作，未执行。", "denied": True}
@@ -232,11 +241,11 @@ class BridgeSession:
         )
         started = time.monotonic()
 
-        async def emit_progress(progress_text: str) -> None:
+        async def emit_progress(progress_text: str, status: str = "running") -> None:
             log_event(f"TOOL PROGRESS ({call_name}): {progress_text.splitlines()[-1][:140]}")
             await send_json(
                 self.ws,
-                {"type": "tool", "id": call_key, "name": call_name, "status": "running", "summary": progress_text[:340]},
+                {"type": "tool", "id": call_key, "name": call_name, "status": status, "summary": progress_text[:340]},
             )
 
         try:
