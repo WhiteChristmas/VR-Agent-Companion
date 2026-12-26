@@ -5,6 +5,7 @@ from agent import AgentSession
 from jobs import CodexJobs
 from brain import Brain
 from memory import Memory
+from proactive import ProactivePolicy
 from task_journal import TaskJournal
 from setup_models import FILES, ROOT, valid
 from speech import Recognizer, Speaker
@@ -31,6 +32,7 @@ class AgentRuntime:
         self.jobs = CodexJobs()
         self.memory = Memory(db, workspace)
         self.journal = TaskJournal(db, workspace)
+        self.proactive = ProactivePolicy(db, workspace)
         self.brain = None
         if not local_only and (client or os.getenv("NAIWA_LLM_URL", "").strip()):
             self.brain = Brain(client, system, tool_declarations())

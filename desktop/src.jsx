@@ -93,6 +93,7 @@ function App(){
   const [pairPending,setPairPending]=useState([])
   const [devices,setDevices]=useState([])
   const [codexInfo,setCodexInfo]=useState(null)
+  const [proactive,setProactive]=useState({enabled:false,quietStart:"22:00",quietEnd:"08:00",dailyLimit:2,minIntervalSec:3600,snoozedUntil:0})
   const [pending,setPending]=useState([])
   const [role,choose]=useState(()=>Object.hasOwn(characters,localStorage.getItem("role"))?localStorage.getItem("role"):"naiwa")
   const [portrait,setPortrait]=useState(false)
@@ -117,6 +118,7 @@ function App(){
       switch(e.type){
         case "paired_devices":setDevices(e.items||[]);break
         case "codex_info":setCodexInfo(e.info||null);break
+        case "proactive_config":if(e.config)setProactive(e.config);break
         case "character":if(Object.hasOwn(characters,e.id))choose(e.id);break
         case "audition":update(e);break
         case "timing":measure(e);break
@@ -269,6 +271,23 @@ function App(){
          <pre dir="ltr">{codexInfo.candidates.map(c=>`${c.source}: ${c.path} (${c.version||"未知版本"})`).join("\n")}</pre></details>}
        </>}
       <p>检测仅查询版本号，不会执行任何任务。</p>
+     </section>
+     <section><h3>主动陪伴边界</h3>
+      <p>默认关闭。开启后在安静时段、专注、勿扰、通话或已拒绝时不会插话；跨午夜、重启和多设备同一事件只提醒一次。</p>
+      <label><input type="checkbox" disabled={!service.memory} checked={!!proactive.enabled} onChange={e=>send("proactive_update",{enabled:e.target.checked})}/>允许低频主动提醒</label>
+      <form className="prefs" key={[proactive.quietStart,proactive.quietEnd,proactive.dailyLimit].join("|")} onSubmit={e=>{
+        e.preventDefault()
+        const fd=new FormData(e.currentTarget)
+        send("proactive_update",{quietStart:String(fd.get("quietStart")||"22:00"),quietEnd:String(fd.get("quietEnd")||"08:00"),dailyLimit:Number(fd.get("dailyLimit")||2)})
+      }}>
+        <label>安静开始<input type="time" name="quietStart" defaultValue={proactive.quietStart} disabled={!service.memory}/></label>
+        <label>安静结束<input type="time" name="quietEnd" defaultValue={proactive.quietEnd} disabled={!service.memory}/></label>
+        <label>每日上限<input type="number" name="dailyLimit" min="0" max="20" defaultValue={proactive.dailyLimit} disabled={!service.memory}/></label>
+        <button className="primary" disabled={!service.memory}>保存边界</button>
+        <button type="button" disabled={!service.memory} onClick={()=>send("proactive_snooze",{minutes:30})}>稍后 30 分钟</button>
+        <button type="button" disabled={!service.memory} onClick={()=>send("proactive_snooze",{minutes:60})}>稍后 1 小时</button>
+      </form>
+      {proactive.snoozedUntil>Date.now()/1000&&<p>已暂停提醒至 {new Date(proactive.snoozedUntil*1000).toLocaleTimeString("zh-CN",{hour12:false})}。</p>}
      </section>
      {service.memory&&<VoiceStudio key={[service.voice,service.preset,service.speed,service.qwenVoice].join()} service={service} preview={preview} update={update}/>}
      {service.configurable&&<section><h3>语言模型</h3>

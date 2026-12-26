@@ -171,6 +171,8 @@ class Desktop:
         self.publish_devices()
         if runtime is not None and getattr(runtime, "journal", None) is not None:
             publish(type="task_history", items=runtime.journal.list_recent())
+        if runtime is not None and getattr(runtime, "proactive", None) is not None:
+            publish(type="proactive_config", config=runtime.proactive.config())
 
     async def preview_voice(self, speaker):
         line = PREVIEW
@@ -236,6 +238,31 @@ class Desktop:
         elif kind == "task_history":
             if getattr(self.runtime, "journal", None) is not None:
                 publish(type="task_history", items=self.runtime.journal.list_recent())
+        elif kind == "proactive_config":
+            if getattr(self.runtime, "proactive", None) is not None:
+                publish(type="proactive_config", config=self.runtime.proactive.config())
+        elif kind == "proactive_update":
+            policy = getattr(self.runtime, "proactive", None)
+            if policy is not None:
+                try:
+                    cfg = policy.update_config(
+                        enabled=data.get("enabled") if "enabled" in data else None,
+                        quiet_start=data.get("quietStart") if "quietStart" in data else None,
+                        quiet_end=data.get("quietEnd") if "quietEnd" in data else None,
+                        daily_limit=data.get("dailyLimit") if "dailyLimit" in data else None,
+                        min_interval_sec=data.get("minIntervalSec") if "minIntervalSec" in data else None,
+                    )
+                    publish(type="proactive_config", config=cfg)
+                except ValueError as exc:
+                    publish(type="warning", message=str(exc))
+        elif kind == "proactive_snooze":
+            policy = getattr(self.runtime, "proactive", None)
+            if policy is not None:
+                try:
+                    cfg = policy.snooze(data.get("minutes", 30))
+                    publish(type="proactive_config", config=cfg)
+                except ValueError as exc:
+                    publish(type="warning", message=str(exc))
         elif kind in ("tune", "audition"):
             speaker = self.runtime.speaker
             provider = data.get("voice")
