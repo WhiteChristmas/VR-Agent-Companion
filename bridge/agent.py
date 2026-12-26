@@ -79,6 +79,10 @@ class AgentSession:
         self.tasks = set()
         self.last_task = None
         self.turn = None
+        self.turn_seq = 0
+        self.active_turn_id = 0
+        self.speech_started_at = None
+        self.pending_timings = {}
         self.listening = False
         self.endpoint = None
         self.muted = False
@@ -139,10 +143,11 @@ class AgentSession:
         await self.emit("pet", state=state)
 
     async def interrupt(self):
+        self.active_turn_id = self.turn_seq + 1
         if self.turn and not self.turn.done():
             self.turn.cancel()
             await asyncio.gather(self.turn, return_exceptions=True)
-            await self.emit("interrupt")
+            await self.emit("interrupt", turn_id=self.turn_seq)
 
     async def run_tool(self, name, args):
         # Barge-in can cancel the spoken answer without reissuing a PC command.
@@ -189,13 +194,42 @@ class AgentSession:
             await self.mood("working" if len(self.tasks) > 1 else "idle")
         return result
 
-    async def respond(self, text="", samples=None, heard_at=None):
+    async def _handle_playback_ack(self, data):
+        turn_id = data.get("turn_id")
+        delay = data.get("play_delay_ms")
+        if not isinstance(turn_id, int) or isinstance(delay, bool) or not isinstance(delay, (int, float)):
+            return
+        if not 0 <= delay <= 30000:
+            return
+        record = self.pending_timings.pop(turn_id, None)
+        if record is None or not hasattr(type(self.ws), "timing"):
+            return
+        try:
+            self.ws.timing(
+                record["asr"],
+                record["thinking"],
+                record["synthesis"],
+                endpoint=record["endpoint"],
+                first_sentence=record["first_sentence"],
+                send=record["send"],
+                playback=round(delay),
+                turn_id=turn_id,
+            )
+        except TypeError:
+            self.ws.timing(record["asr"], record["thinking"], record["synthesis"])
+
+    async def respond(self, text="", samples=None, heard_at=None, endpoint_ms=None):
+        self.turn_seq += 1
+        turn_id = self.turn_seq
+        self.active_turn_id = turn_id
         start = heard_at or time.monotonic()
         spoken = samples is not None or heard_at is not None
         lead = None
         prefix = ""
         first = False
         speaking = False
+        recognized = start
+        synthesis = start
 
         async def stop_lead():
             nonlocal lead, prefix
@@ -206,13 +240,43 @@ class AgentSession:
 
         async def send_audio(frame):
             nonlocal first
-            await self.ws.send(frame)
+            if self.active_turn_id != turn_id:
+                return
             if not first:
                 first = True
+                await self.emit("audio_turn", turn_id=turn_id)
+                send_started = time.monotonic()
+                await self.ws.send(frame)
+                sent_at = time.monotonic()
+                asr_val = round((recognized - start) * 1000) if spoken else None
+                first_sentence_val = round((synthesis - recognized) * 1000)
+                synth_val = round((send_started - synthesis) * 1000)
+                send_val = round((sent_at - send_started) * 1000)
+                self.pending_timings[turn_id] = {
+                    "endpoint": endpoint_ms,
+                    "asr": asr_val,
+                    "thinking": first_sentence_val,
+                    "first_sentence": first_sentence_val,
+                    "synthesis": synth_val,
+                    "send": send_val,
+                }
+                while len(self.pending_timings) > 16:
+                    self.pending_timings.pop(next(iter(self.pending_timings)))
                 if hasattr(type(self.ws), "timing"):
-                    self.ws.timing(round((recognized - start)*1000) if spoken else None,
-                                   round((synthesis - recognized)*1000),
-                                   round((time.monotonic() - synthesis)*1000))
+                    try:
+                        self.ws.timing(
+                            asr_val,
+                            first_sentence_val,
+                            synth_val,
+                            endpoint=endpoint_ms,
+                            first_sentence=first_sentence_val,
+                            send=send_val,
+                            turn_id=turn_id,
+                        )
+                    except TypeError:
+                        self.ws.timing(asr_val, first_sentence_val, synth_val)
+                return
+            await self.ws.send(frame)
 
         async def speak(line, local):
             nonlocal speaking
@@ -438,12 +502,18 @@ class AgentSession:
                         continue
                     if started:
                         self.listening = True
+                        self.speech_started_at = time.monotonic()
                         await self.interrupt()
                         await self.mood("listening")
                     for samples in segments:
                         self.listening = False
+                        ep_ms = (
+                            round((time.monotonic() - self.speech_started_at) * 1000)
+                            if self.speech_started_at is not None else None
+                        )
+                        self.speech_started_at = None
                         await self.interrupt()
-                        self.turn = asyncio.create_task(self.respond(samples=samples))
+                        self.turn = asyncio.create_task(self.respond(samples=samples, endpoint_ms=ep_ms))
                     continue
                 data = json.loads(message)
                 kind = data.get("type")
@@ -473,6 +543,8 @@ class AgentSession:
                         await self.emit("transcript", role="system", text="当前仅支持本地指令。" + HELP)
                     if not self.endpoint:
                         await self.emit("transcript", role="system", text="语音识别不可用，暂时请用文字。")
+                elif kind == "playback_ack" and self.started:
+                    await self._handle_playback_ack(data)
                 elif kind == "resume_session" and self.started:
                     await self.jobs.resume(self, data.get("resume_tasks", []))
                     await self.jobs.restore_consoles(self, data.get("resume_consoles"))

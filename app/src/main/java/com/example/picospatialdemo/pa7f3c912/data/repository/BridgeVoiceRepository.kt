@@ -32,12 +32,46 @@ import javax.net.ssl.X509TrustManager
  * WebSocket implementation of [VoiceAgentRepository] talking to `bridge/server.py`
  * and delegating PCM capture/playback to [VoiceAudioEngine].
  */
+internal class AudioTurnGuard {
+    @Volatile var currentTurnId: Long = 0L
+        private set
+    private var blockedUpToTurn: Long = -1L
+    private var turnStartNs: Long = 0L
+    private var firstChunkAcked: Boolean = true
+
+    @Synchronized fun onTurnStart(turnId: Long, nowNs: Long) {
+        if (turnId <= blockedUpToTurn) return
+        currentTurnId = turnId
+        turnStartNs = nowNs
+        firstChunkAcked = false
+    }
+
+    @Synchronized fun onInterrupt(turnId: Long) {
+        if (turnId >= blockedUpToTurn) blockedUpToTurn = turnId
+        if (currentTurnId <= blockedUpToTurn) firstChunkAcked = true
+    }
+
+    /**
+     * Returns `-1L` to drop a stale frame, `>= 0L` (ms delay) for the first accepted frame
+     * of a new turn (to send `playback_ack`), or `null` for subsequent frames in the same turn.
+     */
+    @Synchronized fun acceptAudioChunk(nowNs: Long): Long? {
+        if (currentTurnId > 0L && currentTurnId <= blockedUpToTurn) return -1L
+        if (currentTurnId > 0L && !firstChunkAcked) {
+            firstChunkAcked = true
+            return ((nowNs - turnStartNs) / 1_000_000L).coerceAtLeast(0L)
+        }
+        return null
+    }
+}
+
 class BridgeVoiceRepository(
     private val audioEngine: VoiceAudioEngine = VoiceAudioEngine(),
     private val pairingStore: PairingStore = InMemoryPairingStore(),
 ) : VoiceAgentRepository {
 
     private val recovery = TaskRecovery()
+    private val audioTurnGuard = AudioTurnGuard()
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(6, TimeUnit.SECONDS)
         // Bound a silent HTTP upgrade. OkHttp clears the read timeout after switching to WebSocket.
@@ -120,7 +154,18 @@ class BridgeVoiceRepository(
 
                 override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
                     if (webSocket !== this@BridgeVoiceRepository.webSocket) return
+                    val ackDelay = audioTurnGuard.acceptAudioChunk(System.nanoTime())
+                    if (ackDelay == -1L) return
                     audioEngine.playPcmChunk(bytes.toByteArray())
+                    if (ackDelay != null && ackDelay >= 0L) {
+                        webSocket.send(
+                            JSONObject()
+                                .put("type", "playback_ack")
+                                .put("turn_id", audioTurnGuard.currentTurnId)
+                                .put("play_delay_ms", ackDelay)
+                                .toString(),
+                        )
+                    }
                 }
 
                 override fun onMessage(webSocket: WebSocket, text: String) {
@@ -429,7 +474,12 @@ class BridgeVoiceRepository(
                 json.optString("action").takeIf { it.isNotBlank() },
             ))
 
-            "interrupt" -> audioEngine.clearPlayback()
+            "audio_turn" -> audioTurnGuard.onTurnStart(json.optLong("turn_id", 0L), System.nanoTime())
+
+            "interrupt" -> {
+                audioTurnGuard.onInterrupt(json.optLong("turn_id", 0L))
+                audioEngine.clearPlayback()
+            }
         }
     }
 

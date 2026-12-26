@@ -52,9 +52,23 @@ class ObservedSocket:
         self.host_id = ""
         self.cert_fingerprint = ""
 
-    def timing(self, asr, thinking, synthesis):
+    def timing(self, asr, thinking, synthesis, *, endpoint=None, first_sentence=None,
+               send=None, playback=None, turn_id=None):
+        stages = (endpoint, asr, thinking, synthesis, send, playback)
+        total = sum(v for v in stages if v is not None)
+        extra = {}
+        if endpoint is not None:
+            extra["endpoint"] = endpoint
+        if first_sentence is not None:
+            extra["firstSentence"] = first_sentence
+        if send is not None:
+            extra["send"] = send
+        if playback is not None:
+            extra["playback"] = playback
+        if turn_id is not None:
+            extra["turnId"] = turn_id
         publish(type="timing", asr=asr, thinking=thinking, synthesis=synthesis,
-                total=(asr or 0) + thinking + synthesis)
+                total=total, **extra)
 
     def __aiter__(self):
         return self.socket.__aiter__()

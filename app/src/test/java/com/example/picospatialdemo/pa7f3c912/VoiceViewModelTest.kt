@@ -1,5 +1,6 @@
 package com.example.picospatialdemo.pa7f3c912
 
+import com.example.picospatialdemo.pa7f3c912.data.repository.AudioTurnGuard
 import com.example.picospatialdemo.pa7f3c912.data.repository.BridgeVoiceRepository
 import com.example.picospatialdemo.pa7f3c912.data.repository.InMemoryPairingStore
 import com.example.picospatialdemo.pa7f3c912.data.repository.PairedCredential
@@ -846,6 +847,21 @@ class VoiceViewModelTest {
         runCurrent()
         assertEquals(1, viewModel.uiState.value.toolActivities.size)
         assertEquals("done", viewModel.uiState.value.toolActivities[0].status)
+    }
+
+    @Test
+    fun audioTurnGuardDropsStaleFramesAndAcksFreshTurnOnce() {
+        val guard = AudioTurnGuard()
+        guard.onTurnStart(turnId = 1L, nowNs = 1_000_000L)
+        assertEquals(5L, guard.acceptAudioChunk(nowNs = 6_000_000L))
+        assertNull(guard.acceptAudioChunk(nowNs = 7_000_000L))
+
+        guard.onInterrupt(turnId = 1L)
+        assertEquals(-1L, guard.acceptAudioChunk(nowNs = 8_000_000L))
+
+        guard.onTurnStart(turnId = 2L, nowNs = 10_000_000L)
+        assertEquals(12L, guard.acceptAudioChunk(nowNs = 22_000_000L))
+        assertNull(guard.acceptAudioChunk(nowNs = 23_000_000L))
     }
 }
 

@@ -190,7 +190,7 @@ function App(){
       {systems.map(([label,Icon,value])=><div className="line" key={label}><i><Icon/></i>{label}<small title={value}>{value||"—"}</small></div>)}</section></div>
     </>}
     {page===1&&<section><h3>本次运行的对话<button onClick={()=>H([])}>清除显示</button></h3>
-    {latency&&<p>最近首音 {latency.total} ms · {latency.asr==null?"文字输入":"识别 "+latency.asr+" ms"} · 思考 {latency.thinking} ms · 合成 {latency.synthesis} ms</p>}
+    {latency&&<p>最近首音 {latency.total} ms{latency.endpoint!=null?" · 端点 "+latency.endpoint+" ms":""} · {latency.asr==null?"文字输入":"识别 "+latency.asr+" ms"} · 首句 {latency.firstSentence??latency.thinking} ms · 合成 {latency.synthesis} ms{latency.send!=null?" · 发送 "+latency.send+" ms":""}{latency.playback!=null?" · 头显播放 "+latency.playback+" ms":""}</p>}
     {!chat.length&&<p>连接头显后，这里会同步显示最近 100 条对话。</p>}
     {chat.map((x,i)=><article key={i}><time>{x.time}</time><b>{({user:"你",agent:x.name,system:"系统"})[x.role]||x.role}</b><pre>{x.text}</pre></article>)}</section>}
     {page===2&&<section><h3>任务记录 <small>{running} 个执行中</small></h3>{tasks.length?tasks.map(t=>task(t,true)):empty}</section>}
