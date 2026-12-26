@@ -259,14 +259,31 @@ class Desktop:
                     elif self.runtime.brain:
                         self.runtime.brain.model = value.strip()
             self.listening(self.runtime)
-        elif kind in ("facts", "remember", "forget", "share"):
+        elif kind in ("facts", "remember", "forget", "edit_fact", "share"):
             memory = self.runtime.memory
+            raw_char = data.get("character")
+            character = raw_char if raw_char in ("naiwa", "whale", "dragon") else "naiwa"
+            dev_id = data.get("deviceId") if isinstance(data.get("deviceId"), str) else ""
             note = str(data.get("text", "")).strip()
-            if kind in ("remember", "forget") and 1 <= len(note) <= 200:
-                memory.command(("/remember " if kind == "remember" else "/forget ") + note)
-            if kind == "share":
-                memory.command("恢复记忆" if data.get("enabled") is True else "暂停记忆")
-            publish(type="facts", items=memory.facts(), sharing=memory.sharing())
+            if kind == "remember" and 1 <= len(note) <= 200:
+                memory.add_fact(note, device_id=dev_id, character_id=character, source="desktop")
+            elif kind == "forget" and 1 <= len(note) <= 200:
+                memory.delete_fact(note, device_id=dev_id, character_id=character)
+            elif kind == "edit_fact":
+                old_text = str(data.get("oldText", "")).strip()
+                new_text = str(data.get("newText", "")).strip()
+                purpose = data.get("purpose") if isinstance(data.get("purpose"), str) else None
+                if old_text and 1 <= len(new_text) <= 200:
+                    memory.edit_fact(old_text, new_text, device_id=dev_id, character_id=character, purpose=purpose)
+            elif kind == "share":
+                memory.set_sharing(data.get("enabled") is True, device_id=dev_id, character_id=character)
+            publish(
+                type="facts",
+                character=character,
+                items=memory.facts(device_id=dev_id, character_id=character),
+                records=memory.fact_records(device_id=dev_id, character_id=character),
+                sharing=memory.sharing(device_id=dev_id, character_id=character),
+            )
 
 
 async def main():

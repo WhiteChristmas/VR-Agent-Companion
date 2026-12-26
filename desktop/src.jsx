@@ -144,7 +144,8 @@ function App(){
     send("ready")
     return ()=>window.chrome.webview.removeEventListener("message",receive)
   },[])
-  useEffect(()=>{if(page===3&&service.memory)send("facts")},[page,service,chat])
+  const [memoryRole,setMemoryRole]=useState("naiwa")
+  useEffect(()=>{if(page===3&&service.memory)send("facts",{character:memoryRole})},[page,service,chat,memoryRole])
   const avatar=<Avatar key={role} onPortrait={setPortrait} modelFile={role==="naiwa"?"avatar.glb":role+".glb"} pet={pet}/>
   const button=<button className="primary" disabled={service.type==="starting"} onClick={()=>{
     if(!online||(!connected&&!running)||confirm("停止服务会断开头显并中断任务，确定继续吗？"))send(online?"stop":"start")
@@ -194,12 +195,20 @@ function App(){
     {!chat.length&&<p>连接头显后，这里会同步显示最近 100 条对话。</p>}
     {chat.map((x,i)=><article key={i}><time>{x.time}</time><b>{({user:"你",agent:x.name,system:"系统"})[x.role]||x.role}</b><pre>{x.text}</pre></article>)}</section>}
     {page===2&&<section><h3>任务记录 <small>{running} 个执行中</small></h3>{tasks.length?tasks.map(t=>task(t,true)):empty}</section>}
-    {page===3&&<section><h3>项目记忆 <small>{memory.items.length} / 20</small></h3>
+    {page===3&&<section><h3>分角色记忆 <small>{characters[memoryRole]} · {memory.items.length} / 20</small></h3>
     {!service.memory?<p>请先启动本地 Agent 服务。</p>:<>
-     <label><input type="checkbox" checked={!!memory.sharing} onChange={e=>send("share",{enabled:e.target.checked})}/>普通对话时允许模型读取这些记忆</label>
-     <form onSubmit={e=>{e.preventDefault();if(note.trim()){send("remember",{text:note});N("")}}}><input maxLength={200} value={note} onChange={e=>N(e.target.value)} placeholder="例如，我喜欢简短的回答"/><button className="primary"><Plus/>记住</button></form>
-     <p>仅保留最近 20 条，添加第 21 条时会移除最早的一条。</p>
-     {memory.items.map(x=><div className="line fact" key={x}>{x}<button title="忘掉" onClick={()=>confirm("忘掉这条记忆？")&&send("forget",{text:x})}><Trash2/></button></div>)}</>}</section>}
+     <div className="roster"><div role="group" aria-label="记忆角色">
+      {Object.entries(characters).map(([id,label])=><button key={id} aria-pressed={memoryRole===id} onClick={()=>setMemoryRole(id)}>{label}</button>)}
+     </div></div>
+     <label><input type="checkbox" checked={!!memory.sharing} onChange={e=>send("share",{character:memoryRole,enabled:e.target.checked})}/>普通对话时允许{characters[memoryRole]}读取这些记忆</label>
+     <form onSubmit={e=>{e.preventDefault();if(note.trim()){send("remember",{character:memoryRole,text:note});N("")}}}><input maxLength={200} value={note} onChange={e=>N(e.target.value)} placeholder={`给${characters[memoryRole]}添加一条记忆`}/><button className="primary"><Plus/>记住</button></form>
+     <p>记忆按工作区、已配对设备和角色隔离。仅保留最近 20 条。</p>
+     {(memory.records||memory.items.map(x=>({fact:x,source:"legacy",createdAt:"",purpose:"general"}))).map(r=><div className="line fact" key={r.id??r.fact}>
+      <div className="cliStage"><b>{r.fact}</b>
+       <span>来源：{r.source||"voice"}{r.createdAt?" · "+r.createdAt.slice(0,10):""} · 用途：{r.purpose||"general"}</span></div>
+      <button title="修改" onClick={()=>{const next=prompt("修改记忆",r.fact);if(next&&next.trim()&&next.trim()!==r.fact)send("edit_fact",{character:memoryRole,oldText:r.fact,newText:next.trim()})}}>修改</button>
+      <button title="忘掉" onClick={()=>confirm("忘掉这条记忆？")&&send("forget",{character:memoryRole,text:r.fact})}><Trash2/></button>
+     </div>)}</>}</section>}
     {page===4&&<section className={"character "+role}>
       <div className="roster"><div role="group" aria-label="预览角色">
         {Object.entries(characters).map(([id,label])=><button key={id} aria-pressed={role===id} onClick={()=>selectRole(id)}>{label}</button>)}

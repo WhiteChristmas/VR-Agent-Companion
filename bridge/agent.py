@@ -98,6 +98,10 @@ class AgentSession:
         self.wake_queue = asyncio.Queue(maxsize=2)
         self.wake_worker = None
 
+    def _memory_device_id(self) -> str:
+        dev_id = getattr(self.ws, "device_id", None)
+        return dev_id if isinstance(dev_id, str) else ""
+
     async def select_character(self, key):
         if not isinstance(key, str) or key not in (*CHARACTERS, "naiwa"):
             return
@@ -369,7 +373,10 @@ class AgentSession:
             else:
                 if performance:
                     performance = next(lines[k] for k, v in PERFORMANCES.items() if v == performance)
-            reply = None if performance else await asyncio.to_thread(self.memory.command, text)
+            dev_id = self._memory_device_id()
+            reply = None if performance else await asyncio.to_thread(
+                self.memory.command, text, device_id=dev_id, character_id=self.character
+            )
             if reply is not None:
                 self.history.clear()
             elif not performance:
@@ -380,7 +387,9 @@ class AgentSession:
             elif reply is None and self.brain is None:
                 reply = "当前仅支持本地指令。" + HELP
             elif not local:
-                facts = await asyncio.to_thread(self.memory.model_facts)
+                facts = await asyncio.to_thread(
+                    self.memory.model_facts, device_id=dev_id, character_id=self.character
+                )
                 outcomes = []
 
                 async def execute_turn(name, args):
@@ -546,7 +555,11 @@ class AgentSession:
                     await self.jobs.resume(self, data.get("resume_tasks", []))
                     await self.jobs.restore_consoles(self, data.get("resume_consoles"))
                     if self.memory is not None:
-                        reminder = await asyncio.to_thread(self.memory.take_reminder)
+                        reminder = await asyncio.to_thread(
+                            self.memory.take_reminder,
+                            device_id=self._memory_device_id(),
+                            character_id=self.character,
+                        )
                         if reminder:
                             await self.emit("transcript", role="system", text="上次你让我提醒你：" + reminder)
                     if self.endpoint and self.wake.phrase:
