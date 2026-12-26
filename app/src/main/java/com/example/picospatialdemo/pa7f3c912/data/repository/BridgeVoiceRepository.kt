@@ -129,6 +129,7 @@ class BridgeVoiceRepository(
     private val connectionLock = Any()
     private val audioRouter = ConnectionAudioRouter<WebSocket>()
     private val httpClient = OkHttpClient.Builder()
+        .followRedirects(false)
         .connectTimeout(6, TimeUnit.SECONDS)
         // Bound a silent HTTP upgrade. OkHttp clears the read timeout after switching to WebSocket.
         .readTimeout(6, TimeUnit.SECONDS)
@@ -171,12 +172,12 @@ class BridgeVoiceRepository(
     override fun connect(serverAddress: String) {
         val url = normalizeWebSocketUrl(serverAddress)
         if (url == null) {
-            _events.tryEmit(VoiceBridgeEvent.Status(ConnectionPhase.ERROR, "电脑地址无效，请在连接设置中修改。"))
+            _events.tryEmit(VoiceBridgeEvent.Status(ConnectionPhase.ERROR, "请检查电脑地址，局域网请使用 wss:// 或直接填写 IP 和端口。"))
             return
         }
 
         disconnectInternal(emitDisconnected = false)
-        val savedCred = pairingStore.get(url)
+        val savedCred = pairingStore.get(url)?.takeIf { !url.startsWith("wss://") || it.certFingerprint.isNotBlank() }
         if (savedCred != null && savedCred.certFingerprint.isNotBlank() && url.startsWith("ws://")) {
             _events.tryEmit(
                 VoiceBridgeEvent.Status(
@@ -194,8 +195,11 @@ class BridgeVoiceRepository(
         recovery.select(url)
         _events.tryEmit(VoiceBridgeEvent.Status(ConnectionPhase.CONNECTING, "正在连接电脑…"))
 
+        // Keep the presented leaf local to this handshake. A late connection must
+        // never overwrite the active socket's pin.
+        var handshakeFingerprint = ""
         val client = if (url.startsWith("wss://")) {
-            buildPinnedClient(httpClient, expectedFingerprint) { fp -> peerCertFingerprint = fp }
+            buildPinnedClient(httpClient, expectedFingerprint) { handshakeFingerprint = it }
         } else {
             httpClient
         }
@@ -205,9 +209,11 @@ class BridgeVoiceRepository(
                 request,
                 object : WebSocketListener() {
                     override fun onOpen(webSocket: WebSocket, response: Response) {
-                        val active = synchronized(connectionLock) { audioRouter.isActive(webSocket) }
-                        if (!active) return
-                        retryVoice()
+                        synchronized(connectionLock) {
+                            if (!audioRouter.isActive(webSocket)) return
+                            peerCertFingerprint = handshakeFingerprint
+                            retryVoice()
+                        }
                     }
 
                     override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
@@ -296,7 +302,8 @@ class BridgeVoiceRepository(
             .put("character", character)
             .put("device_id", pairingStore.deviceId)
             .put("device_name", pairingStore.deviceName)
-        if (cred != null) {
+        if (cred != null && (currentUrl?.startsWith("ws://") == true ||
+                (peerCertFingerprint.isNotBlank() && cred.certFingerprint.equals(peerCertFingerprint, ignoreCase = true)))) {
             start.put("token", cred.token)
         }
         // Do NOT attach task IDs before the server proves host identity in `status: connected`.
@@ -386,7 +393,8 @@ class BridgeVoiceRepository(
                     ConnectionPhase.VOICE_CONNECTING, ConnectionPhase.VOICE_ERROR -> audioEngine.stop()
                     ConnectionPhase.CONNECTED -> if (state == "connected") {
                         val serverHostId = json.optString("host_id")
-                        if (expectedHostId.isNotBlank() && serverHostId.isNotBlank() && serverHostId != expectedHostId) {
+                        if ((expectedHostId.isNotBlank() && serverHostId != expectedHostId) ||
+                            (currentUrl?.startsWith("wss://") == true && (expectedHostId.isBlank() || peerCertFingerprint.isBlank()))) {
                             disconnectInternal(emitDisconnected = false)
                             _events.tryEmit(
                                 VoiceBridgeEvent.Status(
@@ -397,17 +405,16 @@ class BridgeVoiceRepository(
                             )
                             return
                         }
-                        if (recovery.verifyHost(serverHostId)) {
+                        if (recovery.verifyHost(serverHostId, peerCertFingerprint)) {
                             val pending = recovery.snapshot()
                             val consoles = recovery.consoles()
                             if (pending.isNotEmpty() || consoles.isNotEmpty()) {
                                 val resume = JSONObject().put("type", "resume_session")
                                 if (pending.isNotEmpty()) resume.put("resume_tasks", JSONArray(pending))
                                 if (consoles.isNotEmpty()) resume.put("resume_consoles", JSONArray(consoles))
-                                webSocket?.send(resume.toString())
+                                socket.send(resume.toString())
                             }
-                        } else if (recovery.snapshot().isNotEmpty() || recovery.consoles().isNotEmpty()) {
-                            recovery.clearPendingAndConsoles()
+                        } else if (recovery.switchHost(serverHostId, peerCertFingerprint)) {
                             _events.tryEmit(
                                 VoiceBridgeEvent.Transcript(
                                     SpeakerRole.SYSTEM,
@@ -443,11 +450,14 @@ class BridgeVoiceRepository(
                     }
                     "pending" -> {
                         val code = json.optString("code")
+                        val fingerprint = peerCertFingerprint.take(16).uppercase().chunked(4).joinToString(":")
+                        val prompt = if (fingerprint.isBlank()) detail.ifBlank { "配对码 $code · 请在 Windows 控制中心确认" }
+                            else "配对码 $code · 电脑指纹 $fingerprint"
                         _events.tryEmit(VoiceBridgeEvent.PairingState(paired = false, code = code))
                         _events.tryEmit(
                             VoiceBridgeEvent.Status(
                                 ConnectionPhase.PAIRING,
-                                detail.ifBlank { "配对码 $code · 请在 Windows 控制中心确认" },
+                                prompt,
                             ),
                         )
                     }
@@ -459,8 +469,9 @@ class BridgeVoiceRepository(
                         val fpMismatch = capturedFp.isNotBlank() && serverFp.isNotBlank() &&
                             !capturedFp.equals(serverFp, ignoreCase = true)
                         val url = currentUrl
-                        if (token.isNotBlank() && url != null && !fpMismatch) {
-                            val boundFp = capturedFp.ifBlank { serverFp }
+                        if (token.isNotBlank() && hostId.isNotBlank() && url != null && !fpMismatch &&
+                            (!url.startsWith("wss://") || capturedFp.isNotBlank())) {
+                            val boundFp = capturedFp
                             pairingStore.save(url, PairedCredential(token = token, hostId = hostId, certFingerprint = boundFp))
                             expectedHostId = hostId
                             expectedFingerprint = boundFp
@@ -612,6 +623,7 @@ class BridgeVoiceRepository(
             val authority = address.substringAfter("://").substringBefore('/')
             if (authority.isBlank() || authority.endsWith(':') || address.any { it.isWhitespace() }) return null
             val parsed = address.replaceFirst("ws", "http").toHttpUrlOrNull() ?: return null
+            if (address.startsWith("ws://") && !isLoopbackHost(parsed.host)) return null
             if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) return null
             return address
         }

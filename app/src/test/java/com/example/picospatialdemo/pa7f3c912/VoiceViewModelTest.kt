@@ -169,7 +169,10 @@ class VoiceViewModelTest {
         assertEquals("ws://127.0.0.1:8765", BridgeVoiceRepository.normalizeWebSocketUrl("127.0.0.1:8765"))
         assertEquals("ws://localhost:8765", BridgeVoiceRepository.normalizeWebSocketUrl("localhost:8765"))
         assertEquals("wss://example.com:8443", BridgeVoiceRepository.normalizeWebSocketUrl("wss://example.com:8443"))
-        assertEquals("ws://192.168.31.114:8765", BridgeVoiceRepository.normalizeWebSocketUrl("ws://192.168.31.114:8765"))
+        assertNull(BridgeVoiceRepository.normalizeWebSocketUrl("ws://192.168.31.114:8765"))
+        assertNull(BridgeVoiceRepository.normalizeWebSocketUrl("ws://localhost.example:8765"))
+        assertNull(BridgeVoiceRepository.normalizeWebSocketUrl("ws://[2001:db8::1]:8765"))
+        assertEquals("ws://[::1]:8765", BridgeVoiceRepository.normalizeWebSocketUrl("ws://[::1]:8765"))
         assertNull(BridgeVoiceRepository.normalizeWebSocketUrl("   "))
     }
 
@@ -786,6 +789,32 @@ class VoiceViewModelTest {
         assertFalse(recovery.verifyHost("host_impostor"))
         recovery.clearPendingAndConsoles()
         assertTrue(recovery.snapshot().isEmpty())
+    }
+
+    @Test
+    fun recoveryNeedsSameCertificateEvenWithSameHostId() {
+        val recovery = TaskRecovery()
+        val store = InMemoryPairingStore(deviceId = "device_test_12345678")
+        val first = "wss://192.168.1.10:8765"
+        val second = "wss://192.168.2.20:8877"
+        val pin = "ab".repeat(32)
+        store.save(first, PairedCredential(token = "token", hostId = "pc", certFingerprint = pin))
+        recovery.select(first)
+        assertTrue(recovery.verifyHost("pc", pin))
+        recovery.observe("run_codex_task", "a".repeat(32), "running")
+        recovery.select(second)
+        assertNull(store.get(second))
+        assertFalse(recovery.verifyHost("pc", "cd".repeat(32)))
+        assertFalse(recovery.verifyHost("pc", ""))
+        assertFalse(recovery.verifyHost("", pin))
+        assertTrue(recovery.verifyHost("pc", pin))
+        assertEquals(1, recovery.snapshot().size)
+        val newPin = "cd".repeat(32)
+        assertTrue(recovery.switchHost("pc", newPin))
+        assertTrue(recovery.snapshot().isEmpty())
+        recovery.observe("run_codex_task", "b".repeat(32), "running")
+        assertFalse(recovery.verifyHost("pc", pin))
+        assertTrue(recovery.verifyHost("pc", newPin))
     }
 
     @Test

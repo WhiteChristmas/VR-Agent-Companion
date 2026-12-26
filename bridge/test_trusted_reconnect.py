@@ -81,6 +81,13 @@ class TrustedReconnectIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.published = []
         self.enterContext(patch("desktop_host.publish", side_effect=lambda **kw: self.published.append(kw)))
 
+    async def test_plaintext_rejected_before_lan_service_initialization(self):
+        for host in ("0.0.0.0", "::", "192.0.2.15", "localhost.example"):
+            with self.subTest(host=host), patch("server.PairingManager") as pairing:
+                with self.assertRaisesRegex(ValueError, "TLS"):
+                    await serve(host, 0, self.workspace, tls=False)
+                pairing.assert_not_called()
+
     async def _start_host(self, pairing, tls_store):
         desktop = Desktop("127.0.0.1")
         port = free_port()

@@ -174,7 +174,11 @@ class BridgeSession:
                     self.session = live
                     connected_at = time.monotonic()
                     log_event(f"Live session connected ({LIVE_MODEL})")
-                    await send_json(self.ws, {"type": "status", "state": "connected", "detail": "语音已连接"})
+                    host_id = getattr(self.ws, "host_id", "")
+                    await send_json(self.ws, {
+                        "type": "status", "state": "connected", "detail": "语音已连接",
+                        "host_id": host_id if isinstance(host_id, str) else "",
+                    })
                     receiver = asyncio.create_task(self._receive_loop(live))
                     failed = asyncio.create_task(self.input_failed.wait())
                     try:
@@ -499,12 +503,14 @@ async def serve(host: str, port: int, workspace: Path, desktop=None, pairing: Pa
     mode = os.getenv("NAIWA_MODE", "agent").lower()
     if mode not in ("agent", "local", "live"):
         raise SystemExit("NAIWA_MODE must be agent, local or live")
+    use_tls = (os.getenv("VR_TLS", "1") != "0") if tls is None else bool(tls)
+    if not use_tls and host not in ("127.0.0.1", "::1"):
+        raise ValueError("TLS is required outside numeric loopback addresses")
     client = None
     if mode != "local" and os.getenv("GEMINI_API_KEY", "").strip():
         client = genai.Client(http_options={"api_version": "v1beta"})
     if client is None and mode == "live":
         raise SystemExit("Live mode requires GEMINI_API_KEY in bridge/.env")
-    use_tls = (os.getenv("VR_TLS", "1") != "0") if tls is None else bool(tls)
     identity = load_or_create_identity(store=tls_store, host=host) if use_tls else None
     ssl_ctx = build_server_ssl_context(identity) if identity is not None else None
     cert_fp = identity.fingerprint if identity is not None else ""

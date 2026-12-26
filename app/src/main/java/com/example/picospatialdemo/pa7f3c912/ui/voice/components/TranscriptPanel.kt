@@ -32,6 +32,14 @@ fun TranscriptPanel(state: VoiceUiState, showTasks: Boolean, onEvent: (Event) ->
     val chatScroll = rememberLazyListState()
     val taskScroll = rememberLazyListState()
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (state.phase == ConnectionPhase.PAIRING && state.pairingCode.isNotBlank()) {
+            Text(
+                state.statusDetail,
+                modifier = Modifier.fillMaxWidth(),
+                style = PicoTheme.typography.bodyMediumMultiline,
+                color = PicoTheme.colorScheme.labelSecondary,
+            )
+        }
         if (state.phase == ConnectionPhase.ERROR || state.phase == ConnectionPhase.VOICE_ERROR) {
             Text(
                 state.statusDetail,
