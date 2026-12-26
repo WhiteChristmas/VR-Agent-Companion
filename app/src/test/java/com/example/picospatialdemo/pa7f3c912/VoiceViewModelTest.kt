@@ -454,6 +454,24 @@ class VoiceViewModelTest {
     }
 
     @Test
+    fun onlyOfferRestDuringAnIdleConnectedAgentSession() = runTest {
+        runCurrent()
+        viewModel.onEvent(Event.RestOpportunity)
+        assertEquals(0, fakeRepo.restChecks)
+        fakeRepo.emit(VoiceBridgeEvent.AgentReady(true, ""))
+        fakeRepo.emit(VoiceBridgeEvent.Status(ConnectionPhase.CONNECTED, "OK"))
+        runCurrent()
+        viewModel.onEvent(Event.RestOpportunity)
+        assertEquals(1, fakeRepo.restChecks)
+        viewModel.onEvent(Event.DraftTextChanged("正在输入"))
+        viewModel.onEvent(Event.RestOpportunity)
+        viewModel.onEvent(Event.DraftTextChanged(""))
+        viewModel.onEvent(Event.BreakReminders(true))
+        viewModel.onEvent(Event.RestOpportunity)
+        assertEquals(1, fakeRepo.restChecks)
+    }
+
+    @Test
     fun remindersAreOptInAndNeverInterrupt() = runTest {
         runCurrent()
         viewModel.onEvent(Event.BreakDue)
@@ -958,6 +976,8 @@ private class FakeVoiceAgentRepository : VoiceAgentRepository {
     }
 
     var connections = 0
+    var restChecks = 0
+    override fun restOpportunity() { restChecks++ }
     var retries = 0
     override fun retryVoice() { retries++ }
 

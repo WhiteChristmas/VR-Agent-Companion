@@ -211,7 +211,9 @@ In local or agent mode, “暂停记忆” suppresses private facts and incoming
 
 “下次提醒我继续修改动作” stores a single project reminder locally, replacing any previous reminder. The next connection to that project consumes it as a system message. Use “查看下次提醒” or “取消下次提醒” to manage it. Reminders are never treated as executable instructions.
 
-The motion tab offers an optional silent stretch reminder after every 25 minutes of uninterrupted foreground use. It skips busy periods. Disabling it immediately stops an active reminder.
+In Agent and local modes, the Windows setting **允许低频主动提醒** enables an optional text-only break suggestion. It defaults to off. Every 25 minutes of foreground use, the headset checks availability locally. Only an availability signal is sent, without call details. The bridge permits at most one suggestion per workspace per rest day (04:00 local time to the next 04:00). Say or type “先别打扰” to pause suggestions for one hour. Explicit reminders are independent.
+
+Enabling the headset stretch reminder suppresses the PC suggestion. The motion tab offers an optional silent stretch reminder after every 25 minutes of uninterrupted foreground use. It skips busy periods. Disabling it immediately stops an active reminder.
 
 ### V2.3 · Spatial interaction
 

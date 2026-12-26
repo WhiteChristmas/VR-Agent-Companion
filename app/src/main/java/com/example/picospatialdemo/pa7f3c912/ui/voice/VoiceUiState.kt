@@ -100,6 +100,7 @@ sealed interface Event {
     data class ChangeOutfit(val outfit: Outfit) : Event
     data class BreakReminders(val enabled: Boolean) : Event
     data object BreakDue : Event
+    data object RestOpportunity : Event
     data class ChangeIdleStyle(val style: IdleStyle) : Event
     data class PlayMoves(val moves: List<PetMove>, val loop: Boolean = false) : Event
     data object StopMoves : Event

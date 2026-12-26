@@ -1,5 +1,10 @@
 """Unit tests for bounded proactive companion policy (A1)."""
 
+import asyncio
+import json
+from unittest.mock import AsyncMock, patch
+
+from runtime import AgentRuntime
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -125,6 +130,85 @@ class ProactivePolicyTests(unittest.TestCase):
             self.policy.update_config(min_interval_sec=10)
         with self.assertRaises(ValueError):
             self.policy.snooze(-5)
+
+
+class RestDeliveryTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.enterContext(patch("runtime.load_recognizer", return_value=None))
+        self.enterContext(patch("runtime.Speaker"))
+        self.runtime = self.restart()
+        self.policy = self.runtime.proactive
+
+    def restart(self):
+        return AgentRuntime(self.root, self.root / "test.db", None, "", local_only=True)
+
+    def session(self, ident="device_a", runtime=None):
+        ws = AsyncMock(device_id=ident, host_id="pc", cert_fingerprint="test")
+        return (runtime or self.runtime).session(ws)
+
+    @staticmethod
+    def lines(session):
+        return [json.loads(call.args[0])["text"] for call in session.ws.send.await_args_list
+                if json.loads(call.args[0])["type"] == "transcript"]
+
+    async def chat(self, available, character="whale"):
+        session = self.session()
+        session.ws.__aiter__.return_value = [
+            json.dumps(dict(type="start", character=character)),
+            json.dumps(dict(type="rest_opportunity", available=available)),
+            json.dumps(dict(type="stop")),
+        ]
+        await session.handle_client_messages()
+        return self.lines(session)
+
+    async def test_explicit_reminder_survives_disabled_policy_and_opportunity_is_silent(self):
+        self.runtime.memory.command("下次提醒我喝茶", device_id="device_a", character_id="whale")
+        lines = await self.chat(True)
+        self.assertTrue(any("喝茶" in text for text in lines))
+        self.assertFalse(any("浮出水面" in text for text in lines))
+        self.policy.update_config(enabled=True, quiet_start="00:00", quiet_end="00:00")
+        for flag in (False, None, "true"):
+            self.assertFalse(any("浮出水面" in text for text in await self.chat(flag)))
+        self.assertTrue(any("浮出水面" in text for text in await self.chat(True)))
+        self.runtime.speaker.synthesize.assert_not_called()
+
+    async def test_busy_muted_unpaired_and_user_snooze_skip_delivery(self):
+        self.policy.update_config(enabled=True, quiet_start="00:00", quiet_end="00:00")
+        session = self.session()
+        session.started = True
+        for flag in ("listening", "muted", "wake_busy"):
+            setattr(session, flag, True)
+            await session._offer_break()
+            setattr(session, flag, False)
+        session.tasks.add(object())
+        await session._offer_break()
+        session.tasks.clear()
+        self.assertEqual([], self.lines(session))
+        other = self.session("")
+        other.started = True
+        await other._offer_break()
+        self.assertEqual([], self.lines(other))
+        await session.respond("先别打扰")
+        self.assertTrue(any("暂停一小时" in text for text in self.lines(session)))
+        self.assertFalse(any("浮出水面" in text for text in await self.chat(True)))
+        self.runtime.speaker.synthesize.assert_not_called()
+
+    async def test_competing_headsets_and_restart_across_midnight(self):
+        self.policy.update_config(enabled=True, quiet_start="00:00", quiet_end="00:00", min_interval_sec=60)
+        a, b = self.session(), self.session("device_b")
+        a.started = b.started = True
+        before = datetime(2026, 12, 26, 23, 30)
+        await asyncio.gather(a._offer_break(now=before), b._offer_break(now=before))
+        self.assertEqual(1, len(self.lines(a) + self.lines(b)))
+        c = self.session(runtime=self.restart())
+        c.started = True
+        await c._offer_break(now=before + timedelta(hours=2))
+        self.assertEqual([], self.lines(c))
+        await c._offer_break(now=before + timedelta(hours=12))
+        self.assertEqual(1, len(self.lines(c)))
 
 
 if __name__ == "__main__":

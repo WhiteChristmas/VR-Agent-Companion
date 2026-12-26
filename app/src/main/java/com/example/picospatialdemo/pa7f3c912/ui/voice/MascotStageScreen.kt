@@ -1,6 +1,10 @@
 package com.example.picospatialdemo.pa7f3c912.ui.voice
 
 import android.Manifest
+import android.app.NotificationManager
+import android.media.AudioManager
+import androidx.compose.ui.platform.LocalView
+import com.example.picospatialdemo.pa7f3c912.domain.model.ConnectionPhase
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import android.content.pm.PackageManager
@@ -50,6 +54,25 @@ fun MascotStageScreen(
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         viewModel.onEvent(Event.MicPermissionUpdated(granted))
+    }
+
+    val view = LocalView.current
+    val canSuggest = state.localAgent && state.phase == ConnectionPhase.CONNECTED &&
+        !state.breakReminders && !state.isMuted
+    LaunchedEffect(lifecycleOwner, view, canSuggest) {
+        if (canSuggest) lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                delay(25 * 60_000L)
+                // Keep call and interruption state on the headset. Unknown means skip.
+                val available = runCatching {
+                    view.hasWindowFocus() &&
+                        context.getSystemService(NotificationManager::class.java)?.currentInterruptionFilter ==
+                            NotificationManager.INTERRUPTION_FILTER_ALL &&
+                        context.getSystemService(AudioManager::class.java)?.mode == AudioManager.MODE_NORMAL
+                }.getOrDefault(false)
+                if (available) viewModel.onEvent(Event.RestOpportunity)
+            }
+        }
     }
 
     LaunchedEffect(lifecycleOwner, state.breakReminders) {

@@ -294,6 +294,10 @@ class BridgeVoiceRepository(
         webSocket?.send(JSONObject().put("type", "character").put("id", id).toString())
     }
 
+    override fun restOpportunity() {
+        webSocket?.send(JSONObject().put("type", "rest_opportunity").put("available", true).toString())
+    }
+
     override fun retryVoice() {
         val cred = currentUrl?.let { pairingStore.get(it) }
         val start = JSONObject()

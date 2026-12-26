@@ -2,7 +2,9 @@
 import asyncio
 import base64
 import copy
+from datetime import datetime, timedelta
 import inspect
+import sqlite3
 import json
 import os
 import re
@@ -73,7 +75,7 @@ REACTIONS = {
 
 
 class AgentSession:
-    def __init__(self, ws, workspace, brain, speaker, recognizer, memory, execute, jobs=None, *, journal=None, static_avatar=False):
+    def __init__(self, ws, workspace, brain, speaker, recognizer, memory, execute, jobs=None, *, journal=None, static_avatar=False, proactive=None):
         self.ws = ws
         self.workspace = workspace
         self.brain = brain
@@ -85,6 +87,7 @@ class AgentSession:
         self.recognizer = recognizer
         self.memory = memory
         self.journal = journal
+        self.proactive = proactive
         self.execute = execute
         self.history = deque(maxlen=12)
         self.jobs = jobs or CodexJobs()
@@ -103,6 +106,7 @@ class AgentSession:
         self.wake = WakeGate(os.getenv("NAIWA_WAKE_WORD", ""))
         self.wake_queue = asyncio.Queue(maxsize=2)
         self.wake_worker = None
+        self.wake_busy = False
 
     def _memory_device_id(self) -> str:
         dev_id = getattr(self.ws, "device_id", None)
@@ -130,12 +134,15 @@ class AgentSession:
     async def recognize_wake(self):
         while True:
             samples = await self.wake_queue.get()
+            self.wake_busy = True
             heard_at = time.monotonic()
             try:
                 text = await asyncio.to_thread(self.recognizer.recognize, samples)
             except Exception:
                 self.wake.reset()
                 continue
+            finally:
+                self.wake_busy = False
             request = self.wake.accept(text)
             if request is None:
                 continue
@@ -424,6 +431,10 @@ class AgentSession:
                 return
             recognized = time.monotonic()
             await self.emit("transcript", role="user", text=text)
+            if self.proactive is not None and normalize_cue(text) in ("先别打扰", "先别打扰我", "别打扰我", "先别提醒我"):
+                await asyncio.to_thread(self.proactive.snooze, 60)
+                await self.emit("transcript", role="system", text="本工作区主动提醒已暂停一小时。")
+                return
             if normalize_cue(text) in ("停止表演", "停止动作", "别跳了", "/stop"):
                 await self.emit("transcript", role="agent", text="好，停下啦。")
                 return
@@ -596,6 +607,35 @@ class AgentSession:
             if self.started:
                 await self.mood("working" if self.tasks else "idle")
 
+    async def _offer_break(self, *, now=None):
+        # Only a paired, foreground headset may signal a quiet opportunity.
+        # The server chooses the content and deduplication key, never the peer.
+        device = self._memory_device_id()
+        if not self.started or not device or self.proactive is None or self.muted:
+            return
+        if self.listening or self.tasks or (self.turn and not self.turn.done()):
+            return
+        if self.wake.deadline > time.monotonic() or self.wake_busy or not self.wake_queue.empty():
+            return
+        when = now or datetime.now()
+        # A late session spanning midnight belongs to one rest day.
+        day = (when - timedelta(hours=4)).date()
+        key = f"rest:{self.proactive.scope}:{day}"
+        try:
+            decision = await asyncio.to_thread(
+                self.proactive.can_deliver, key, device_id=device, character_id=self.character,
+                now=when, summary="休息提醒",
+            )
+        except (sqlite3.Error, ValueError):
+            return
+        if decision.allowed:
+            line = {
+                "naiwa": "奶蛙 · 陪你坐了好一会儿啦，松松肩膀，嘎嘎滴！",
+                "whale": "大肥鱼 · 一起浮出水面透口气？看看远处，放松一下眼睛。",
+                "dragon": "龙娘 · 给眼睛放个短假吧。我在这里，等你回来。",
+            }[self.character]
+            await self.emit("transcript", role="system", text=line)
+
     async def handle_client_messages(self, initial_messages=()):
         stopped = False
 
@@ -612,6 +652,8 @@ class AgentSession:
                         continue
                     started, segments = self.endpoint.accept(message)
                     if self.wake.phrase:
+                        if started or segments:
+                            self.listening = not segments
                         for samples in segments:
                             if self.wake_worker is None or self.wake_worker.done():
                                 self.wake_worker = asyncio.create_task(self.recognize_wake())
@@ -664,6 +706,8 @@ class AgentSession:
                         await self.emit("transcript", role="system", text="当前仅支持本地指令。" + HELP)
                     if not self.endpoint:
                         await self.emit("transcript", role="system", text="语音识别不可用，暂时请用文字。")
+                elif kind == "rest_opportunity" and data.get("available") is True:
+                    await self._offer_break()
                 elif kind == "playback_ack" and self.started:
                     await self._handle_playback_ack(data)
                 elif kind == "resume_session" and self.started:

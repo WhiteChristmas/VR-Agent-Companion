@@ -47,4 +47,4 @@ class AgentRuntime:
     def session(self, ws):
         return AgentSession(ws, self.workspace, self.brain, self.speaker,
                             self.recognizer, self.memory, execute_tool, self.jobs,
-                            journal=self.journal)
+                            journal=self.journal, proactive=self.proactive)

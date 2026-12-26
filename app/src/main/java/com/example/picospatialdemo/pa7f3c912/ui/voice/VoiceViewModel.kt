@@ -116,6 +116,13 @@ class VoiceViewModel(
                 if (!event.enabled && _uiState.value.preview?.isBreak == true) stopMoves()
                 _uiState.update { it.copy(breakReminders = event.enabled) }
             }
+            Event.RestOpportunity -> {
+                val state = _uiState.value
+                if (state.localAgent && state.phase == ConnectionPhase.CONNECTED && !state.isMuted &&
+                    !state.breakReminders && state.canPreview && state.preview == null && state.draftText.isBlank() &&
+                    state.toolActivities.none { it.status == "running" || it.status == "awaiting_approval" }
+                ) repository.restOpportunity()
+            }
             Event.BreakDue -> {
                 val state = _uiState.value
                 if (state.breakReminders && state.canPreview && state.preview == null &&
