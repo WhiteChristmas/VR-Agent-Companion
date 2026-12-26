@@ -3,6 +3,7 @@ import asyncio
 import base64
 import copy
 from datetime import datetime, timedelta
+from hashlib import sha256
 import inspect
 import sqlite3
 import json
@@ -90,6 +91,7 @@ class AgentSession:
         self.proactive = proactive
         self.execute = execute
         self.history = deque(maxlen=12)
+        self._history_facts = set()
         self.jobs = jobs or CodexJobs()
         self.console_session = object()
         self.tasks = set()
@@ -127,6 +129,7 @@ class AgentSession:
         if key != self.character:
             await self.interrupt()
             self.history.clear()
+            self._history_facts.clear()
             self.character = key
             self.behavior.set_character(key, has_motion=False if self.static_avatar else None)
         await self.emit("character", id=key)
@@ -509,6 +512,7 @@ class AgentSession:
             )
             if reply is not None:
                 self.history.clear()
+                self._history_facts.clear()
             elif not performance:
                 reply = await local_reply(text, self.run_tool, len(self.tasks), self.last_task)
             local = reply is not None or self.brain is None or performance is not None
@@ -520,6 +524,12 @@ class AgentSession:
                 facts = await asyncio.to_thread(
                     self.memory.model_facts, device_id=dev_id, character_id=self.character
                 )
+                # Earlier replies may paraphrase a fact that the desktop just removed.
+                # Keep additions conversational, but never resend history after a removal.
+                visible = {sha256(fact.encode("utf-8")).digest() for fact in facts}
+                if not self._history_facts.issubset(visible):
+                    self.history.clear()
+                self._history_facts = visible
                 outcomes = []
 
                 async def execute_turn(name, args):

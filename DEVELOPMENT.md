@@ -106,4 +106,8 @@ uv run --frozen --python 3.11 python -m unittest -v test_release_gate_g1 test_pa
 uv run --frozen --python 3.11 python -m unittest -v test_memory_migration test_memory_share test_task_journal test_proactive test_auto_behavior
 ```
 
+单独复现记忆隔离用 `uv run --frozen --python 3.11 python -m unittest -v test_release_gate_g1.ReleaseGateG1Tests.test_g1_paired_memory_through_desktop_and_headset_messages`。该用例通过本机 WSS 发送头显消息，调用桌面命令处理器，使用临时 SQLite 库和模拟模型。模型回显当前记忆和前几轮对话，便于检测撤销后从历史回复重新带入的内容。测试不操作桌面界面，不连接云端。
+
+桥接每次请求模型前比较可见记忆。上一轮可见的条目消失时，清空该会话传给模型的短期对话历史，避免转述内容残留。只新增条目且旧条目仍可见时保留对话。此处理不会删除已显示的字幕，也无法撤回已经发送的请求。
+
 本地助手连接先发送 `start`。首次配对使用 `pair_request` 和 `pair_status`，Windows 通过私有管道确认。头显在收到已连接状态并核验宿主后用 `resume_session` 恢复任务。连接成功只证明当前会话可用，另测断线后语音轮次重置和换地址。设备 ID、角色和工作区要在写入和读取两端一致。对照页面实际发出的消息检查数据，避免测试替页面补齐遗漏字段。

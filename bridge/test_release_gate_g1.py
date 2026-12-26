@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import closing, nullcontext
+from contextlib import asynccontextmanager, closing, nullcontext
 from datetime import datetime
 import json
 import os
@@ -60,6 +60,7 @@ class ReleaseGateG1Tests(unittest.IsolatedAsyncioTestCase):
         self.ws_beta.mkdir()
         self.db_path = self.root / "g1.sqlite3"
         self.enterContext(patch.dict(os.environ, {"NAIWA_MODE": "local", "NAIWA_TTS": "off"}))
+        self.enterContext(patch("server.BRIDGE_DIR", self.root))
         self.enterContext(patch("server.load_dotenv"))
         self.enterContext(patch("server.install_extensions"))
         self.enterContext(patch("server.discovery", return_value=nullcontext()))
@@ -80,21 +81,30 @@ class ReleaseGateG1Tests(unittest.IsolatedAsyncioTestCase):
             paired = await _recv_until(ws, lambda m: m.get("type") == "pair_status" and m.get("state") == "paired")
             return paired["token"]
 
-    async def test_g1_tls_auth_and_selective_revocation_two_devices(self):
+    @asynccontextmanager
+    async def _workspace_server(self, workspace, pairing, tls_store):
         desktop = Desktop("127.0.0.1")
-        pairing = PairingManager(store=MemoryPairingStore(), timeout=5.0)
-        tls_store = MemoryTlsStore()
         port = _free_port()
+        first_event = len(self.published)
         server_task = asyncio.create_task(
-            serve("127.0.0.1", port, self.ws_alpha, desktop=desktop, pairing=pairing, tls=True, tls_store=tls_store)
+            serve("127.0.0.1", port, workspace, desktop=desktop, pairing=pairing, tls=True, tls_store=tls_store)
         )
         try:
-            for _ in range(100):
-                if any(ev.get("type") == "listening" and ev.get("fingerprint") for ev in self.published):
-                    break
-                await asyncio.sleep(0.02)
+            async with asyncio.timeout(5):
+                while not any(ev.get("type") == "listening" and ev.get("fingerprint")
+                              for ev in self.published[first_event:]):
+                    if server_task.done():
+                        await server_task
+                        self.fail("Server stopped before listening")
+                    await asyncio.sleep(0.02)
+            yield desktop, f"wss://127.0.0.1:{port}"
+        finally:
+            server_task.cancel()
+            await asyncio.gather(server_task, return_exceptions=True)
 
-            url = f"wss://127.0.0.1:{port}"
+    async def test_g1_tls_auth_and_selective_revocation_two_devices(self):
+        pairing = PairingManager(store=MemoryPairingStore(), timeout=5.0)
+        async with self._workspace_server(self.ws_alpha, pairing, MemoryTlsStore()) as (desktop, url):
             ssl_ctx = build_pinned_client_ssl_context()
 
             # Unpaired client cannot start a session or read data.
@@ -129,9 +139,88 @@ class ReleaseGateG1Tests(unittest.IsolatedAsyncioTestCase):
                 await ws_b_retry.send(json.dumps({"type": "start", "device_id": DEV_B, "token": token_b}))
                 denied = await _recv_until(ws_b_retry, lambda m: m.get("type") == "pair_status")
                 self.assertNotEqual(denied.get("state"), "connected")
-        finally:
-            server_task.cancel()
-            await asyncio.gather(server_task, return_exceptions=True)
+
+    async def test_g1_paired_memory_through_desktop_and_headset_messages(self):
+        # Deliberately echo both inputs so a revoked summary in prior replies is observable.
+        class EchoBrain:
+            model = "echo"
+            system = "助手"
+
+            async def answer(self, history, text, facts, execute):
+                return "当前上下文：" + " ".join([*facts, *(msg for _, msg in history)])
+
+        async def start(ws, device, token, role):
+            await ws.send(json.dumps(dict(type="start", device_id=device, token=token, character=role)))
+            await _recv_until(ws, lambda e: e.get("type") == "status" and e.get("state") == "connected")
+
+        async def switch(ws, role):
+            await ws.send(json.dumps(dict(type="character", id=role)))
+            await _recv_until(ws, lambda e: e.get("type") == "character" and e.get("id") == role)
+
+        async def ask(ws):
+            await ws.send(json.dumps(dict(type="text", text="说说测试线索")))
+            event = await _recv_until(ws, lambda e: e.get("type") == "transcript" and e.get("role") == "agent")
+            self.assertTrue(event["text"].startswith("当前上下文："), event)
+            return event["text"]
+
+        pairing = PairingManager(store=MemoryPairingStore(), timeout=5.0)
+        tls_store = MemoryTlsStore()
+        ssl_ctx = build_pinned_client_ssl_context()
+        private, summary = "蓝色风筝", "周五看星星"
+        async with self._workspace_server(self.ws_alpha, pairing, tls_store) as (desktop, url):
+            desktop.runtime.brain = EchoBrain()
+            token_a = await self._pair_client(url, desktop, DEV_A, "Headset A")
+            token_b = await self._pair_client(url, desktop, DEV_B, "Headset B")
+
+            def command(kind, **fields):
+                req = len(self.published) + 1
+                desktop.command(dict(type=kind, deviceId=DEV_A, character="dragon", reqId=req, **fields))
+                return next(ev for ev in reversed(self.published) if ev.get("reqId") == req)
+
+            async with (
+                websockets.connect(url, ssl=ssl_ctx) as a,
+                websockets.connect(url, ssl=ssl_ctx) as b,
+            ):
+                await start(a, DEV_A, token_a, "dragon")
+                await start(b, DEV_B, token_b, "dragon")
+                command("remember", text=private)
+                self.assertIn(private, await ask(a))
+                self.assertNotIn(private, await ask(b))
+                preview = command("share_preview", target="whale", summary=summary)["preview"]
+                self.assertTrue(preview["ok"])
+                await switch(a, "whale")
+                self.assertEqual("当前上下文：", await ask(a))
+                result = command("share_confirm", target=preview["targetCharacter"], summary=preview["summary"])
+                reply = await ask(a)
+                self.assertIn("说说测试线索", reply)  # Adding context preserves the previous turn.
+                self.assertIn(summary, reply)
+                self.assertNotIn(private, reply)
+                await switch(b, "whale")
+                self.assertNotIn(summary, await ask(b))
+                command("share_revoke", shareId=result["shares"][0]["id"])
+                self.assertNotIn(summary, await ask(a))
+                await switch(a, "naiwa")
+                self.assertEqual("当前上下文：", await ask(a))
+                await switch(a, "dragon")
+                self.assertIn(private, await ask(a))
+                command("share", enabled=False)
+                self.assertNotIn(private, await ask(a))
+                command("share", enabled=True)
+                self.assertIn(private, await ask(a))
+                command("forget", text=private)
+                self.assertNotIn(private, await ask(a))
+                command("remember", text=private)
+                self.assertIn(private, await ask(a))
+                desktop.command(dict(type="revoke_device", deviceId=DEV_B))
+                await _recv_until(b, lambda e: e.get("type") == "pair_status" and e.get("state") == "revoked")
+                self.assertIn(private, await ask(a))
+
+        # Keep database, host identity, device and character constant across the workspace switch.
+        async with self._workspace_server(self.ws_beta, pairing, tls_store) as (desktop, url):
+            desktop.runtime.brain = EchoBrain()
+            async with websockets.connect(url, ssl=ssl_ctx) as a:
+                await start(a, DEV_A, token_a, "dragon")
+                self.assertEqual("当前上下文：", await ask(a))
 
     async def test_g1_three_axis_isolation_share_revoke_and_forgetting(self):
         mem_alpha = Memory(self.db_path, self.ws_alpha)
