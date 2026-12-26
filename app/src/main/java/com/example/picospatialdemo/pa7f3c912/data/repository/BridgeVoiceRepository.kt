@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit
  */
 class BridgeVoiceRepository(
     private val audioEngine: VoiceAudioEngine = VoiceAudioEngine(),
+    private val pairingStore: PairingStore = InMemoryPairingStore(),
 ) : VoiceAgentRepository {
 
     private val recovery = TaskRecovery()
@@ -44,7 +45,22 @@ class BridgeVoiceRepository(
     private var webSocket: WebSocket? = null
 
     @Volatile
+    private var currentUrl: String? = null
+
+    @Volatile
     private var muted = false
+
+    override fun isPaired(serverAddress: String): Boolean {
+        val url = normalizeWebSocketUrl(serverAddress) ?: return false
+        return pairingStore.get(url) != null
+    }
+
+    override fun unpair(serverAddress: String) {
+        val url = normalizeWebSocketUrl(serverAddress) ?: return
+        pairingStore.remove(url)
+        if (currentUrl == url) recovery.select(null)
+        _events.tryEmit(VoiceBridgeEvent.PairingState(paired = false, code = ""))
+    }
 
     override fun connect(serverAddress: String) {
         val url = normalizeWebSocketUrl(serverAddress)
@@ -54,6 +70,7 @@ class BridgeVoiceRepository(
         }
 
         disconnectInternal(emitDisconnected = false)
+        currentUrl = url
         recovery.select(url)
         _events.tryEmit(VoiceBridgeEvent.Status(ConnectionPhase.CONNECTING, "正在连接电脑…"))
 
@@ -119,11 +136,20 @@ class BridgeVoiceRepository(
     }
 
     override fun retryVoice() {
-        val start = JSONObject().put("type", "start").put("thinking_level", "low").put("character", character)
-        val pending = recovery.snapshot()
-        if (pending.isNotEmpty()) start.put("resume_tasks", JSONArray(pending))
-        val consoles = recovery.consoles()
-        if (consoles.isNotEmpty()) start.put("resume_consoles", JSONArray(consoles))
+        val cred = currentUrl?.let { pairingStore.get(it) }
+        val start = JSONObject()
+            .put("type", "start")
+            .put("thinking_level", "low")
+            .put("character", character)
+            .put("device_id", pairingStore.deviceId)
+            .put("device_name", pairingStore.deviceName)
+        if (cred != null) {
+            start.put("token", cred.token)
+            val pending = recovery.snapshot()
+            if (pending.isNotEmpty()) start.put("resume_tasks", JSONArray(pending))
+            val consoles = recovery.consoles()
+            if (consoles.isNotEmpty()) start.put("resume_consoles", JSONArray(consoles))
+        }
         webSocket?.send(start.toString())
     }
 
@@ -145,7 +171,10 @@ class BridgeVoiceRepository(
     private fun disconnectInternal(emitDisconnected: Boolean) {
         val ws = webSocket
         webSocket = null
-        if (emitDisconnected) recovery.select(null)
+        if (emitDisconnected) {
+            currentUrl = null
+            recovery.select(null)
+        }
         if (ws != null) {
             runCatching { ws.send(JSONObject().put("type", "stop").toString()) }
             runCatching { ws.close(1000, "User disconnected") }
@@ -206,9 +235,78 @@ class BridgeVoiceRepository(
                         if (json.has("audio_input")) _events.tryEmit(VoiceBridgeEvent.AgentReady(input, json.optString("vision_model")))
                         webSocket?.let { startAudio(it, input) }
                     }
-                    ConnectionPhase.CONNECTING -> Unit
+                    ConnectionPhase.CONNECTING, ConnectionPhase.PAIRING -> Unit
                 }
                 _events.tryEmit(VoiceBridgeEvent.Status(phase, detail, agentBusy = state == "thinking"))
+            }
+
+            "pair_status" -> {
+                val state = json.optString("state")
+                val detail = json.optString("detail")
+                when (state) {
+                    "required" -> {
+                        val req = JSONObject()
+                            .put("type", "pair_request")
+                            .put("device_id", pairingStore.deviceId)
+                            .put("device_name", pairingStore.deviceName)
+                        webSocket?.send(req.toString())
+                        _events.tryEmit(
+                            VoiceBridgeEvent.Status(
+                                ConnectionPhase.PAIRING,
+                                detail.ifBlank { "正在请求电脑确认配对…" },
+                            ),
+                        )
+                    }
+                    "pending" -> {
+                        val code = json.optString("code")
+                        _events.tryEmit(VoiceBridgeEvent.PairingState(paired = false, code = code))
+                        _events.tryEmit(
+                            VoiceBridgeEvent.Status(
+                                ConnectionPhase.PAIRING,
+                                detail.ifBlank { "配对码 $code · 请在 Windows 控制中心确认" },
+                            ),
+                        )
+                    }
+                    "paired" -> {
+                        val token = json.optString("token")
+                        val hostId = json.optString("host_id")
+                        val url = currentUrl
+                        if (token.isNotBlank() && url != null) {
+                            pairingStore.save(url, PairedCredential(token = token, hostId = hostId))
+                            _events.tryEmit(VoiceBridgeEvent.PairingState(paired = true, code = ""))
+                            _events.tryEmit(VoiceBridgeEvent.Status(ConnectionPhase.CONNECTING, "配对成功，正在连接会话…"))
+                            retryVoice()
+                        } else {
+                            disconnectInternal(emitDisconnected = false)
+                            _events.tryEmit(VoiceBridgeEvent.PairingState(paired = false, code = ""))
+                            _events.tryEmit(VoiceBridgeEvent.Status(ConnectionPhase.ERROR, "配对凭据无效，请重试。", stopRetry = true))
+                        }
+                    }
+                    "revoked" -> {
+                        currentUrl?.let { pairingStore.remove(it) }
+                        recovery.select(null)
+                        disconnectInternal(emitDisconnected = false)
+                        _events.tryEmit(VoiceBridgeEvent.PairingState(paired = false, code = ""))
+                        _events.tryEmit(
+                            VoiceBridgeEvent.Status(
+                                ConnectionPhase.ERROR,
+                                detail.ifBlank { "此设备配对已失效或已被电脑撤销，请重新配对。" },
+                                stopRetry = true,
+                            ),
+                        )
+                    }
+                    "rejected", "expired", "busy", "unavailable", "invalid" -> {
+                        disconnectInternal(emitDisconnected = false)
+                        _events.tryEmit(VoiceBridgeEvent.PairingState(paired = false, code = ""))
+                        _events.tryEmit(
+                            VoiceBridgeEvent.Status(
+                                ConnectionPhase.ERROR,
+                                detail.ifBlank { "配对未完成，请重试。" },
+                                stopRetry = true,
+                            ),
+                        )
+                    }
+                }
             }
 
             "transcript" -> {

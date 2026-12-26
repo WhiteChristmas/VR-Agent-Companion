@@ -5,7 +5,7 @@ import {LayoutGrid,MessageCircle,Layers,Brain,Settings,Glasses,Box,ArrowUpRight,
 import {Avatar} from "./Avatar"
 import {Console} from "./Console"
 import {record,labels} from "./cli.mjs"
-import {connectionKey,updateClients,offlineTasks,approvalQueue} from "./connections.mjs"
+import {connectionKey,updateClients,offlineTasks,approvalQueue,pairQueue} from "./connections.mjs"
 import "./styles.css"
 
 // Keep the Windows process pipe independent of the user's console code page.
@@ -52,6 +52,24 @@ function VoiceStudio({service,preview,update}){
 }
 const names={run_codex_task:"Codex 任务",run_dev_command:"电脑命令",local_time:"查询时间",read_workspace_file:"读取文件",list_workspace_files:"查看目录",open_on_pc:"打开应用"}
 const characters={naiwa:"奶蛙",whale:"DeepSeek 大肥鱼",dragon:"GPT 龙娘"}
+function PairApproval({request,count}){
+  const [reviewed,review]=useState(false)
+  const [sent,lock]=useState(false)
+  function decide(allow){
+    if(sent || (allow && !reviewed))return
+    lock(true)
+    send("pair_decision",{id:request.id,allow})
+  }
+  return <section className="approval" aria-label="设备配对确认">
+    <h3>允许新设备配对？ <small>{request.peer} · 待确认 {count} 项</small></h3>
+    <p>核对设备名称与 6 位配对码。{request.expiresIn||60} 秒内未确认将自动过期。</p>
+    <pre dir="ltr">配对码：{request.code}{"\n"}设备名称：{request.deviceName}{"\n"}设备 ID：{request.deviceId}{"\n"}来源地址：{request.peer}</pre>
+    <div><label><input type="checkbox" checked={reviewed} onChange={e=>review(e.target.checked)}/> 我已核对设备与配对码</label>
+      <button disabled={sent} onClick={()=>decide(false)}>拒绝</button>
+      <button className="primary" disabled={sent||!reviewed} onClick={()=>decide(true)}>同意配对</button>
+    </div>
+  </section>
+}
 function Approval({request,count}){
   const [reviewed,review]=useState(false)
   const [sent,lock]=useState(false)
@@ -61,7 +79,7 @@ function Approval({request,count}){
     send("approval_decision",{id:request.id,allow})
   }
   return <section className="approval" aria-label="电脑操作确认">
-    <h3>允许{names[request.name]||request.name}？ <small>{request.peer} · 待确认 {count} 项</small></h3>
+    <h3>允许{names[request.name]||request.name}？ <small>{request.deviceName?request.deviceName+" · "+request.peer:request.peer} · 待确认 {count} 项</small></h3>
     <p>核对来源和全部参数。60 秒内未确认将自动拒绝。</p>
     <pre dir="ltr">{request.workspace}{"\n"}{request.name}{"\n"}{request.arguments}</pre>
     <div><label><input type="checkbox" checked={reviewed} onChange={e=>review(e.target.checked)}/> 我已核对本次操作</label>
@@ -72,6 +90,8 @@ function Approval({request,count}){
 }
 
 function App(){
+  const [pairPending,setPairPending]=useState([])
+  const [devices,setDevices]=useState([])
   const [pending,setPending]=useState([])
   const [role,choose]=useState(()=>Object.hasOwn(characters,localStorage.getItem("role"))?localStorage.getItem("role"):"naiwa")
   const [portrait,setPortrait]=useState(false)
@@ -92,13 +112,15 @@ function App(){
       const time=new Date().toLocaleTimeString("zh-CN",{hour12:false})
       function log(msg){L(old=>[time+"   "+msg,...old].slice(0,100))}
       if(["approval","approval_end","starting","stopped"].includes(e.type))setPending(old=>approvalQueue(old,e))
+      if(["pair_request","pair_request_end","starting","stopped"].includes(e.type))setPairPending(old=>pairQueue(old,e))
       switch(e.type){
+        case "paired_devices":setDevices(e.items||[]);break
         case "character":if(Object.hasOwn(characters,e.id))choose(e.id);break
         case "audition":update(e);break
         case "timing":measure(e);break
         case "starting": measure(null);update(null);W("");S(e);break
         case "listening":S(e);log("已监听 "+e.address);break
-        case "stopped": S(e);C({});P({});M({items:[]});log("服务已停止")
+        case "stopped": S(e);C({});P({});M({items:[]});setDevices([]);log("服务已停止")
           T(old=>old.map(t=>t.status==="running"?{...t,status:"unknown"}:t));break
         case "status":if(e.state==="connected"){C(old=>updateClients(old,e));log("头显已连接 "+e.peer)}break
         case "offline":
@@ -142,12 +164,13 @@ function App(){
   }
   const empty=<div className="empty"><Layers size={30}/><b>还没有任务</b><span>连上头显后，试着问「现在几点了？」</span></div>
   if(mini)return <div className="mini"><button onClick={()=>send("mini")}><ChevronLeft/>控制台</button>{avatar}
-    {pending.length?<button className="caption" onClick={()=>send("mini")}>有电脑操作待确认</button>:live?<button className="caption" onClick={()=>{openCli(live.id);send("mini")}}>Codex · {live.stage||"执行中"}</button>:<b>{title} · {connected?"已连接":status[service.type]}</b>}</div>
+    {pairPending.length?<button className="caption" onClick={()=>send("mini")}>有新设备等待配对</button>:pending.length?<button className="caption" onClick={()=>send("mini")}>有电脑操作待确认</button>:live?<button className="caption" onClick={()=>{openCli(live.id);send("mini")}}>Codex · {live.stage||"执行中"}</button>:<b>{title} · {connected?"已连接":status[service.type]}</b>}</div>
   return <><aside><div className="brand"><img src="companion.png" alt=""/><div>VR Agent<small>Companion</small></div></div>
    {[0,1,2,6,3,4,5].map(i=>{const [name,Icon]=pages[i];return <button key={i} className={page===i?"selected":""} onClick={()=>i===6?openCli(live?.id||jobs[0]?.id):go(i)}><Icon/>{name}{i===2&&running>0&&<small>{running}</small>}{i===6&&live&&<Radio/>}</button>})}
    <div className="bottom"><button onClick={()=>send("mini")}><PictureInPicture2/>迷你窗口</button><small>Windows · v{version}</small></div></aside>
    <main><header><h1>{pages[page][0]}</h1><span className={"pill "+(online?"online":"")}><span/>{status[service.type]}</span>
     <button onClick={()=>send("hide")} title="隐藏到系统托盘"><Minus/>收起到托盘</button></header>
+    {pairPending.length>0&&<PairApproval key={pairPending[0].id} request={pairPending[0]} count={pairPending.length}/>}
     {pending.length>0&&<Approval key={pending[0].id} request={pending[0]} count={pending.length}/>}
     {warning&&<div className="warning" onClick={()=>W("")}>{warning} ×</div>}
     {page===6&&<Console jobs={jobs} selected={selected} select={select} stop={stop}/>}
@@ -184,6 +207,16 @@ function App(){
     {page===5&&<><section><h3>电脑服务{button}</h3><p>{service.address||status[service.type]} · 仅在可信专用网络中使用，连接方可操作电脑。</p>
      <label><input type="checkbox" checked={auto} onChange={e=>send("autorun",{enabled:e.target.checked})}/>登录 Windows 后自动在托盘启动</label>
      <p>关闭窗口后服务继续运行。要完全退出，请右键点击系统托盘图标。</p></section>
+     <section><h3>已配对设备 <small>{devices.length} 台</small></h3>
+      <p>未配对头显无法读取记忆、照片、任务或控制电脑。凭据通过 Windows 系统安全存储（DPAPI）保存；传输加密将在后续版本补齐。</p>
+      {!devices.length?<p>{online?"暂无已配对设备。在头显发起连接时，上方会弹出配对确认卡片。":"启动服务后可查看和管理已配对设备。"}</p>:
+       devices.map(d=><div className="line" key={d.deviceId}>
+        <i><Glasses/></i>
+        <div className="cliStage"><b>{d.deviceName} <small>{d.deviceId.slice(0,8)}</small></b>
+         <span>{d.lastPeer||"—"} · {d.online?"在线":"离线"}</span></div>
+        <button onClick={()=>{if(confirm(`撤销「${d.deviceName}」的配对？该设备会立即断开，需要重新配对才能连接。`))send("revoke_device",{deviceId:d.deviceId})}}>撤销配对</button>
+       </div>)}
+     </section>
      {service.memory&&<VoiceStudio key={[service.voice,service.preset,service.speed,service.qwenVoice].join()} service={service} preview={preview} update={update}/>}
      {service.configurable&&<section><h3>语言模型</h3>
        <form className="prefs" key={service.model} onSubmit={e=>{

@@ -10,6 +10,10 @@ interface VoiceAgentRepository {
 
     fun connect(serverAddress: String)
 
+    fun isPaired(serverAddress: String): Boolean = false
+
+    fun unpair(serverAddress: String) = Unit
+
     fun changeRole(id: String) = Unit
     fun retryVoice()
 

@@ -22,3 +22,10 @@ export function approvalQueue(queue, event) {
   if (event.type === "approval" && !queue.some(item => item.id === event.id)) return [...queue,event]
   return queue
 }
+
+export function pairQueue(queue, event) {
+  if (event.type === "starting" || event.type === "stopped") return []
+  if (event.type === "pair_request_end") return queue.filter(item => item.id !== event.id)
+  if (event.type === "pair_request" && !queue.some(item => item.id === event.id)) return [...queue,event]
+  return queue
+}

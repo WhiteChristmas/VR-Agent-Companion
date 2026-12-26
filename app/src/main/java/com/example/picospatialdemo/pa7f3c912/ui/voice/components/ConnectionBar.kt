@@ -30,7 +30,8 @@ fun ConnectionBar(
     modifier: Modifier = Modifier,
 ) {
     val connected = state.phase == ConnectionPhase.CONNECTED
-    val connecting = state.phase == ConnectionPhase.CONNECTING || state.phase == ConnectionPhase.VOICE_CONNECTING
+    val connecting = state.phase == ConnectionPhase.CONNECTING ||
+        state.phase == ConnectionPhase.PAIRING || state.phase == ConnectionPhase.VOICE_CONNECTING
     val retryVoice = state.phase == ConnectionPhase.VOICE_ERROR
     Row(
         modifier = modifier,
@@ -70,6 +71,7 @@ fun ConnectionBar(
         ) {
             Text(when {
                 connected || retryVoice -> "断开"
+                state.phase == ConnectionPhase.PAIRING -> "取消配对"
                 connecting -> "取消连接"
                 state.phase == ConnectionPhase.ERROR -> "重新连接"
                 else -> "连接电脑"
@@ -122,7 +124,8 @@ fun WorkspaceBar(state: VoiceUiState, tab: Int, onSelect: (Int) -> Unit, onEvent
     }
     if (settings) {
         var address by rememberSaveable(state.serverAddress) { mutableStateOf(state.serverAddress) }
-        val locked = state.pcConnected || state.phase == ConnectionPhase.CONNECTING
+        val locked = state.pcConnected || state.phase == ConnectionPhase.CONNECTING ||
+            state.phase == ConnectionPhase.PAIRING
         val valid = BridgeVoiceRepository.normalizeWebSocketUrl(address) != null
         AlertDialog(
             onDismissRequest = { settings = false },
@@ -148,6 +151,23 @@ fun WorkspaceBar(state: VoiceUiState, tab: Int, onSelect: (Int) -> Unit, onEvent
                         color = PicoTheme.colorScheme.labelSecondary,
                         style = PicoTheme.typography.bodyMediumMultiline,
                     )
+                    Text(
+                        if (state.isPaired) {
+                            "已与此电脑配对（凭据存于系统安全存储）。"
+                        } else {
+                            "尚未配对，连接时需在 Windows 控制中心核对配对码并同意。"
+                        },
+                        color = PicoTheme.colorScheme.labelSecondary,
+                        style = PicoTheme.typography.bodyMediumMultiline,
+                    )
+                    if (state.isPaired && !locked) {
+                        Button(
+                            onClick = { onEvent(Event.UnpairClicked) },
+                            size = ButtonDefaults.Small,
+                        ) {
+                            Text("解除本地配对")
+                        }
+                    }
                 }
             },
             buttons = {

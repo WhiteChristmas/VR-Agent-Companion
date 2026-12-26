@@ -415,10 +415,17 @@ class AgentSession:
             if self.started:
                 await self.mood("working" if self.tasks else "idle")
 
-    async def handle_client_messages(self):
+    async def handle_client_messages(self, initial_messages=()):
         stopped = False
+
+        async def _messages():
+            for item in initial_messages:
+                yield item
+            async for item in self.ws:
+                yield item
+
         try:
-            async for message in self.ws:
+            async for message in _messages():
                 if isinstance(message, bytes):
                     if not self.started or self.muted or not self.endpoint:
                         continue

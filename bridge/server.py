@@ -21,6 +21,7 @@ import websockets
 from websockets.asyncio.server import ServerConnection
 
 from runtime import AgentRuntime, MAX_MESSAGE_BYTES
+from pairing import DEVICE_ID_RE, PairingManager
 from speech import LivePcm
 from workspace_tools import execute_tool, tool_declarations
 from extensions import install_extensions
@@ -323,9 +324,15 @@ class BridgeSession:
             if not received:
                 return
 
-    async def handle_client_messages(self) -> None:
+    async def handle_client_messages(self, initial_messages=()) -> None:
+        async def _messages():
+            for item in initial_messages:
+                yield item
+            async for item in self.ws:
+                yield item
+
         try:
-            async for message in self.ws:
+            async for message in _messages():
                 if isinstance(message, bytes):
                     if self.session and not self.muted:
                         blob = types.Blob(data=message, mime_type="audio/pcm;rate=16000")
@@ -354,7 +361,99 @@ class BridgeSession:
             await self.close_live()
 
 
-async def serve(host: str, port: int, workspace: Path, desktop=None) -> None:
+async def authenticate_connection(ws: ServerConnection, pairing: PairingManager, desktop=None,
+                                  *, idle_timeout: float = 90.0):
+    """Enforce device pairing before entering Agent/Live sessions, memory, or tools."""
+    peer = ws.remote_address[0] if getattr(ws, "remote_address", None) else None
+    for _ in range(12):
+        try:
+            raw = await asyncio.wait_for(ws.recv(), timeout=idle_timeout)
+        except (websockets.ConnectionClosed, asyncio.TimeoutError):
+            return None, None
+        if isinstance(raw, bytes):
+            await send_json(ws, {
+                "type": "pair_status",
+                "state": "required",
+                "detail": "设备未配对，请先完成电脑端配对。",
+            })
+            continue
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            await send_json(ws, {
+                "type": "pair_status",
+                "state": "required",
+                "detail": "请求格式无效，请先完成配对。",
+            })
+            continue
+        if not isinstance(data, dict):
+            await send_json(ws, {
+                "type": "pair_status",
+                "state": "required",
+                "detail": "请求格式无效，请先完成配对。",
+            })
+            continue
+        kind = data.get("type")
+        if kind == "start":
+            device_id = data.get("device_id")
+            token = data.get("token")
+            if isinstance(token, str) and token:
+                device = pairing.verify(device_id, token, peer)
+                if device is not None:
+                    return device, raw
+                await send_json(ws, {
+                    "type": "pair_status",
+                    "state": "revoked",
+                    "detail": "此设备配对已失效或已被电脑撤销，请重新发起配对。",
+                })
+                with contextlib.suppress(Exception):
+                    await ws.close(4001, "Device revoked")
+                return None, None
+            if not (isinstance(device_id, str) and DEVICE_ID_RE.match(device_id)):
+                await send_json(ws, {
+                    "type": "status",
+                    "state": "error",
+                    "detail": "电脑已启用设备配对，请升级头显应用后重新配对。",
+                })
+                with contextlib.suppress(Exception):
+                    await ws.close(4001, "Pairing required")
+                return None, None
+            await send_json(ws, {
+                "type": "pair_status",
+                "state": "required",
+                "detail": "设备未配对，请在电脑端同意配对。",
+            })
+            continue
+        if kind == "pair_request":
+            state, payload = await pairing.request_pair(
+                ws,
+                data.get("device_id"),
+                data.get("device_name"),
+                publish_fn=(desktop.publish_pair if desktop else None),
+                send_fn=send_json,
+            )
+            if state == "paired":
+                await send_json(ws, {"type": "pair_status", "state": "paired", **payload})
+                continue
+            if state != "disconnected":
+                await send_json(ws, {"type": "pair_status", "state": state, **payload})
+                code = 4002 if state == "expired" else 4003 if state == "rejected" else 4001
+                with contextlib.suppress(Exception):
+                    await ws.close(code, state)
+            return None, None
+        if kind == "stop":
+            return None, None
+        await send_json(ws, {
+            "type": "pair_status",
+            "state": "required",
+            "detail": "设备未配对，无法访问记忆、照片、任务或电脑工具。",
+        })
+    with contextlib.suppress(Exception):
+        await ws.close(4001, "Pairing required")
+    return None, None
+
+
+async def serve(host: str, port: int, workspace: Path, desktop=None, pairing: PairingManager | None = None) -> None:
     load_dotenv(BRIDGE_DIR / ".env")
     mode = os.getenv("NAIWA_MODE", "agent").lower()
     if mode not in ("agent", "local", "live"):
@@ -364,6 +463,9 @@ async def serve(host: str, port: int, workspace: Path, desktop=None) -> None:
         client = genai.Client(http_options={"api_version": "v1beta"})
     if client is None and mode == "live":
         raise SystemExit("Live mode requires GEMINI_API_KEY in bridge/.env")
+    pairing = pairing if pairing is not None else PairingManager()
+    if desktop:
+        desktop.bind_pairing(pairing)
     install_extensions()
     if mode != "live":
         runtime = AgentRuntime(workspace, BRIDGE_DIR / "data" / "naiwa.sqlite3",
@@ -374,7 +476,14 @@ async def serve(host: str, port: int, workspace: Path, desktop=None) -> None:
         remote = getattr(ws, "remote_address", None)
         if desktop:
             ws = desktop.observe(ws)
-        log_event(f"VR client connected: {remote}")
+        device, initial_start = await authenticate_connection(ws, pairing, desktop)
+        if device is None:
+            log_event(f"Unpaired VR client closed: {remote}")
+            return
+        ws.device_id = device["device_id"]
+        ws.device_name = device["device_name"]
+        pairing.attach(device["device_id"], ws)
+        log_event(f"VR client connected: {remote} ({device['device_id'][:8]})")
         if mode == "live":
             bridge = BridgeSession(ws, client, workspace)
         else:
@@ -382,13 +491,14 @@ async def serve(host: str, port: int, workspace: Path, desktop=None) -> None:
         bridge.execute = guarded_executor(ws, desktop, bridge.execute)
         try:
             await send_json(ws, {"type": "status", "state": "ready", "detail": f"Connected to bridge ({workspace})"})
-            await bridge.handle_client_messages()
+            await bridge.handle_client_messages(initial_messages=(initial_start,))
         except websockets.ConnectionClosed:
             pass
         finally:
+            pairing.detach(device["device_id"], ws)
             if desktop:
                 desktop.disconnected(ws)
-            log_event(f"VR client disconnected: {remote}")
+            log_event(f"VR client disconnected: {remote} ({device['device_id'][:8]})")
 
     try:
         async with websockets.serve(on_connect, host, port, max_size=MAX_MESSAGE_BYTES):

@@ -1,6 +1,9 @@
 package com.example.picospatialdemo.pa7f3c912
 
 import com.example.picospatialdemo.pa7f3c912.data.repository.BridgeVoiceRepository
+import com.example.picospatialdemo.pa7f3c912.data.repository.InMemoryPairingStore
+import com.example.picospatialdemo.pa7f3c912.data.repository.PairedCredential
+import com.example.picospatialdemo.pa7f3c912.data.repository.PairingCrypto
 import com.example.picospatialdemo.pa7f3c912.data.repository.VoiceAgentRepository
 import com.example.picospatialdemo.pa7f3c912.data.repository.TaskRecovery
 import com.example.picospatialdemo.pa7f3c912.domain.model.ConnectionPhase
@@ -728,11 +731,69 @@ class VoiceViewModelTest {
         assertEquals(10000, lastSample)
         assertEquals(10000, origFirst)
     }
+
+    @Test
+    fun pairingCryptoRoundTripsAndFailsClosedOnTamper() {
+        val keyGen = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }
+        val key = keyGen.generateKey()
+        val cred = PairedCredential(token = "tok_0123456789abcdef", hostId = "host_123")
+        val encoded = PairingCrypto.encrypt(key, PairingCrypto.encodeCredential(cred), PairingCrypto.randomIv())
+        val decoded = PairingCrypto.decodeCredential(PairingCrypto.decrypt(key, encoded)!!)
+        assertEquals(cred, decoded)
+
+        val tamperedBytes = java.util.Base64.getDecoder().decode(encoded)
+        tamperedBytes[tamperedBytes.lastIndex] = (tamperedBytes.last().toInt() xor 0xFF).toByte()
+        val tampered = java.util.Base64.getEncoder().encodeToString(tamperedBytes)
+        assertNull(PairingCrypto.decrypt(key, tampered))
+        assertNull(PairingCrypto.decrypt(key, "not-valid-base64!!!"))
+    }
+
+    @Test
+    fun pairingStoreAndRepositoryUnpairClearCredentials() {
+        val store = InMemoryPairingStore(deviceId = "device_test_12345678")
+        val repo = BridgeVoiceRepository(pairingStore = store)
+        val addr = "192.0.2.10:8765"
+        assertFalse(repo.isPaired(addr))
+        store.save("ws://$addr", PairedCredential(token = "token_0123456789abcdef", hostId = "host1"))
+        assertTrue(repo.isPaired(addr))
+        repo.unpair(addr)
+        assertFalse(repo.isPaired(addr))
+        repo.release()
+    }
+
+    @Test
+    fun pairingRejectionStopsAutoRetryAndUnpairClearsState() = runTest {
+        runCurrent()
+        viewModel.onEvent(Event.ConnectClicked)
+        fakeRepo.emit(VoiceBridgeEvent.PairingState(paired = false, code = "123456"))
+        fakeRepo.emit(VoiceBridgeEvent.Status(ConnectionPhase.PAIRING, "配对码 123456"))
+        runCurrent()
+        assertEquals(ConnectionPhase.PAIRING, viewModel.uiState.value.phase)
+        assertEquals("123456", viewModel.uiState.value.pairingCode)
+
+        fakeRepo.emit(VoiceBridgeEvent.Status(ConnectionPhase.ERROR, "电脑端已拒绝配对请求。", stopRetry = true))
+        advanceTimeBy(15_000)
+        runCurrent()
+        assertEquals(ConnectionPhase.ERROR, viewModel.uiState.value.phase)
+        assertEquals("", viewModel.uiState.value.pairingCode)
+        assertEquals(1, fakeRepo.connections)
+
+        fakeRepo.paired = true
+        viewModel.onEvent(Event.ServerAddressChanged("192.0.2.20:8765"))
+        assertTrue(viewModel.uiState.value.isPaired)
+        viewModel.onEvent(Event.UnpairClicked)
+        assertFalse(viewModel.uiState.value.isPaired)
+        assertFalse(fakeRepo.paired)
+    }
 }
 
 private class FakeVoiceAgentRepository : VoiceAgentRepository {
     private val _events = MutableSharedFlow<VoiceBridgeEvent>(extraBufferCapacity = 32)
     override val events: Flow<VoiceBridgeEvent> = _events
+
+    var paired = false
+    override fun isPaired(serverAddress: String): Boolean = paired
+    override fun unpair(serverAddress: String) { paired = false }
 
     var lastConnectedAddress: String? = null
     var sentText: String? = null

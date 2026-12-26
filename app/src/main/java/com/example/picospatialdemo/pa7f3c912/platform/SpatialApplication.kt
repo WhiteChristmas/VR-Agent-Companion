@@ -1,6 +1,7 @@
 package com.example.picospatialdemo.pa7f3c912.platform
 
 import android.app.Application
+import com.example.picospatialdemo.pa7f3c912.data.repository.AndroidPairingStore
 import com.example.picospatialdemo.pa7f3c912.data.repository.BridgeVoiceRepository
 import com.example.picospatialdemo.pa7f3c912.mainApp
 import com.example.picospatialdemo.pa7f3c912.ui.voice.VoiceViewModel
@@ -17,7 +18,7 @@ class SpatialApplication : Application() {
         val prefs = getSharedPreferences("voice", MODE_PRIVATE)
         val headwear = prefs.getString("headwear", null)
 
-        VoiceViewModel(BridgeVoiceRepository()).apply {
+        VoiceViewModel(BridgeVoiceRepository(pairingStore = AndroidPairingStore(this))).apply {
             CompanionRole.entries.find { it.id == prefs.getString("role", null) }?.let { onEvent(Event.ChangeRole(it)) }
             onEvent(Event.ChangeOutfit(Outfit(
                 Headwear.entries.find { it.name == headwear } ?: Headwear.NONE,

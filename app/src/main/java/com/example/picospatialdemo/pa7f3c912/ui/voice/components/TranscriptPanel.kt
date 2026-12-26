@@ -89,6 +89,9 @@ private fun Welcome(state: VoiceUiState, onPick: (String) -> Unit) {
                     state.localAgent && !state.isMuted -> "试试说“记住我喜欢简短回答”，也可以说“查看记忆”。"
                     state.phase == ConnectionPhase.CONNECTED && state.isMuted -> "麦克风已静音，打字也可以和我聊。"
                     state.phase == ConnectionPhase.CONNECTED -> "我在听。今天想一起做点什么？"
+                    state.phase == ConnectionPhase.PAIRING ->
+                        if (state.pairingCode.isNotBlank()) "配对码 ${state.pairingCode}，请在 Windows 控制中心确认配对。"
+                        else "正在等待 Windows 控制中心确认配对。"
                     state.phase == ConnectionPhase.CONNECTING -> "正在连接电脑，你可以先选一条消息。"
                     state.pcConnected -> "电脑已连接，语音恢复后就能继续聊。"
                     !state.hasMicPermission -> "连接电脑就能打字聊天，想说话时再启用语音。"

@@ -27,7 +27,9 @@ class VoiceViewModel(
     private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(VoiceUiState())
+    private val _uiState = MutableStateFlow(
+        VoiceUiState(isPaired = repository.isPaired(VoiceUiState.DEFAULT_BRIDGE_ADDRESS)),
+    )
     val uiState: StateFlow<VoiceUiState> = _uiState.asStateFlow()
 
     private var nextMessageId = 1L
@@ -125,7 +127,19 @@ class VoiceViewModel(
             is Event.PlayMoves -> playMoves(event)
             Event.StopMoves -> stopMoves()
             is Event.ServerAddressChanged -> {
-                _uiState.update { it.copy(serverAddress = event.value) }
+                _uiState.update {
+                    it.copy(
+                        serverAddress = event.value,
+                        isPaired = repository.isPaired(event.value),
+                        pairingCode = "",
+                    )
+                }
+            }
+
+            Event.UnpairClicked -> {
+                val address = _uiState.value.serverAddress
+                repository.unpair(address)
+                _uiState.update { it.copy(isPaired = false, pairingCode = "") }
             }
 
             is Event.MicPermissionUpdated -> {
@@ -159,7 +173,7 @@ class VoiceViewModel(
                         _uiState.update { it.copy(isMuted = nextMuted) }
                         repository.setMuted(nextMuted)
                     }
-                    ConnectionPhase.CONNECTING, ConnectionPhase.VOICE_CONNECTING -> {
+                    ConnectionPhase.CONNECTING, ConnectionPhase.PAIRING, ConnectionPhase.VOICE_CONNECTING -> {
                         connectionRequested = false
                         reconnect?.cancel()
                         repository.disconnect()
@@ -256,8 +270,13 @@ class VoiceViewModel(
 
     private fun handleBridgeEvent(event: VoiceBridgeEvent) {
         when (event) {
+            is VoiceBridgeEvent.PairingState -> {
+                _uiState.update { it.copy(isPaired = event.paired, pairingCode = event.code) }
+            }
+
             is VoiceBridgeEvent.Status -> {
                 if (event.agentBusy) stopMoves()
+                if (event.stopRetry) connectionRequested = false
                 val lost = event.phase == ConnectionPhase.DISCONNECTED || event.phase == ConnectionPhase.ERROR
                 val delays = if (established) recoverySeconds else initialRetrySeconds
                 val retry = lost && connectionRequested && attempts < delays.size
@@ -284,6 +303,7 @@ class VoiceViewModel(
                 _uiState.update {
                     it.copy(
                         phase = if (retry) ConnectionPhase.CONNECTING else event.phase,
+                        pairingCode = if (event.phase == ConnectionPhase.PAIRING) it.pairingCode else "",
                         retrySeconds = waitSeconds,
                         statusDetail = if (retry) "正在重连电脑（$attempts/${delays.size}）" else event.detail.ifBlank { it.statusDetail },
                         visionModel = if (lost) "" else it.visionModel,

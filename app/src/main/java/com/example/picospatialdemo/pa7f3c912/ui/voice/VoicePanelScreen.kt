@@ -118,6 +118,7 @@ fun VoicePanelScreen(
             else -> "实时语音"
         }
         ConnectionPhase.CONNECTING -> if (state.retrySeconds > 0) "${state.retrySeconds} 秒后重连" else "连接电脑中"
+        ConnectionPhase.PAIRING -> if (state.pairingCode.isNotBlank()) "配对码 ${state.pairingCode}" else "等待配对"
         ConnectionPhase.VOICE_CONNECTING -> "电脑已连接"
         ConnectionPhase.VOICE_ERROR -> "语音不可用"
         ConnectionPhase.DISCONNECTED -> "未连接"
@@ -125,7 +126,8 @@ fun VoicePanelScreen(
     }
     val statusColor = when {
         state.phase == ConnectionPhase.ERROR -> colors.error
-        state.phase == ConnectionPhase.CONNECTING || (connected && state.isMuted) -> colors.alert
+        state.phase == ConnectionPhase.CONNECTING || state.phase == ConnectionPhase.PAIRING ||
+            (connected && state.isMuted) -> colors.alert
         state.pcConnected -> colors.interaction
         else -> colors.labelSecondary
     }

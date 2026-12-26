@@ -2,7 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {record,display,labels} from "./cli.mjs"
-import {updateClients,offlineTasks,approvalQueue} from "./connections.mjs"
+import {updateClients,offlineTasks,approvalQueue,pairQueue} from "./connections.mjs"
 
 test("late disconnect preserves the new socket and its tasks at the same IP",()=>{
   const old={peer:"192.0.2.5",connectionId:"old",type:"status"}
@@ -99,4 +99,14 @@ test("same-IP approvals are distinct and stale decisions disappear",()=>{
   assert.deepEqual(approvalQueue(pending,first),[first,second])
   assert.deepEqual(approvalQueue(pending,{type:"approval_end",id:"one"}),[second])
   assert.deepEqual(approvalQueue(pending,{type:"stopped"}),[])
+})
+
+test("same-IP pairing requests are distinct, deduplicated and cleared on stop",()=>{
+  const first={type:"pair_request",id:"p1",deviceId:"device_a",peer:"192.0.2.5"}
+  const second={type:"pair_request",id:"p2",deviceId:"device_b",peer:"192.0.2.5"}
+  const pending=pairQueue(pairQueue(pairQueue([],first),first),second)
+  assert.deepEqual(pending,[first,second])
+  assert.deepEqual(pairQueue(pending,{type:"pair_request_end",id:"p1"}),[second])
+  assert.deepEqual(pairQueue(pending,{type:"starting"}),[])
+  assert.deepEqual(pairQueue(pending,{type:"stopped"}),[])
 })

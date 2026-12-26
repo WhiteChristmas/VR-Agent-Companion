@@ -185,7 +185,8 @@ private fun MascotSubtitleArea(
     val badgeLabel = resolveMascotBadge(state, clip != null)
     val dotColor = when {
         state.phase == ConnectionPhase.ERROR || state.mood == PetMood.ERROR -> colors.error
-        state.phase == ConnectionPhase.CONNECTING || state.phase == ConnectionPhase.VOICE_ERROR -> colors.alert
+        state.phase == ConnectionPhase.CONNECTING || state.phase == ConnectionPhase.PAIRING ||
+            state.phase == ConnectionPhase.VOICE_ERROR -> colors.alert
         state.mood == PetMood.SPEAKING || state.mood == PetMood.LISTENING || state.pcConnected -> colors.interaction
         else -> colors.labelSecondary
     }
@@ -344,7 +345,8 @@ private fun MascotFootDock(
     val textOnly = state.phase == ConnectionPhase.CONNECTED && !state.audioInput
     val listeningActive = state.phase == ConnectionPhase.CONNECTED && !state.isMuted &&
         state.audioInput && state.hasMicPermission
-    val connecting = state.phase == ConnectionPhase.CONNECTING || state.phase == ConnectionPhase.VOICE_CONNECTING
+    val connecting = state.phase == ConnectionPhase.CONNECTING ||
+        state.phase == ConnectionPhase.PAIRING || state.phase == ConnectionPhase.VOICE_CONNECTING
     val voiceError = state.phase == ConnectionPhase.VOICE_ERROR
 
     val listenLabel = when {
@@ -435,7 +437,7 @@ private fun resolveMascotSubtitle(state: VoiceUiState, laughing: Boolean): Strin
     state.taskNotice.isNotBlank() && state.mood !in listOf(PetMood.LISTENING, PetMood.SPEAKING) -> state.taskNotice
     state.liveSubtitle.isNotBlank() -> state.liveSubtitle
     state.phase == ConnectionPhase.ERROR || state.phase == ConnectionPhase.VOICE_ERROR -> state.statusDetail
-    state.phase == ConnectionPhase.CONNECTING -> state.statusDetail
+    state.phase == ConnectionPhase.CONNECTING || state.phase == ConnectionPhase.PAIRING -> state.statusDetail
     state.phase == ConnectionPhase.VOICE_CONNECTING ->
         if (state.statusDetail.startsWith("正在")) state.statusDetail else "正在连接语音…"
     state.mood == PetMood.LISTENING -> "我在听，请说…"
@@ -450,6 +452,7 @@ private fun resolveMascotBadge(state: VoiceUiState, laughing: Boolean): String =
     state.preview != null -> "点我停止"
     laughing -> state.characterName
     state.phase == ConnectionPhase.ERROR || state.phase == ConnectionPhase.VOICE_ERROR -> "${state.characterName} · 异常"
+    state.phase == ConnectionPhase.PAIRING -> "${state.characterName} · 等待配对"
     state.phase == ConnectionPhase.CONNECTING || state.phase == ConnectionPhase.VOICE_CONNECTING -> "${state.characterName} · 连接中"
     state.mood == PetMood.SPEAKING -> "${state.characterName} · 正在说话"
     state.mood == PetMood.LISTENING -> "${state.characterName} · 聆听中"

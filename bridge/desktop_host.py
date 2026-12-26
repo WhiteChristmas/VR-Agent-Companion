@@ -46,6 +46,8 @@ class ObservedSocket:
         self.character = "naiwa"
         self.peer = str(socket.remote_address[0])
         self.connection_id = uuid4().hex
+        self.device_id = None
+        self.device_name = None
 
     def timing(self, asr, thinking, synthesis):
         publish(type="timing", asr=asr, thinking=thinking, synthesis=synthesis,
@@ -69,7 +71,8 @@ class ObservedSocket:
             tracked = (event.get("type") == "tool" and event.get("name") == "run_codex_task"
                        and os.getenv("NAIWA_MODE", "agent").lower() != "live")
             if not tracked and event.get("type") in ("transcript", "pet", "tool", "status"):
-                publish(**event, peer=self.peer, connectionId=self.connection_id)
+                extra = {"deviceId": self.device_id, "deviceName": self.device_name} if self.device_id else {}
+                publish(**event, peer=self.peer, connectionId=self.connection_id, **extra)
         await self.socket.send(payload)
 
 
@@ -79,6 +82,19 @@ class Desktop:
         self.runtime = None
         self.preview = None
         self.approvals = {}
+        self.pairing = None
+        self._bg_tasks = set()
+
+    def bind_pairing(self, pairing):
+        self.pairing = pairing
+        pairing.on_change = self.publish_devices
+
+    def publish_pair(self, **event):
+        publish(**event)
+
+    def publish_devices(self):
+        if self.pairing is not None:
+            publish(type="paired_devices", items=self.pairing.list_devices())
 
     async def approve(self, ws, name, args, workspace, timeout=60):
         """Only the private Windows IPC reader can resolve a pending decision."""
@@ -89,8 +105,10 @@ class Desktop:
         self.approvals[request] = decision
         closed = asyncio.create_task(ws.wait_closed())
         try:
+            dev_id = getattr(ws, "device_id", None)
+            extra = {"deviceId": dev_id, "deviceName": getattr(ws, "device_name", None)} if dev_id else {}
             publish(type="approval", id=request, peer=ws.peer, name=name, workspace=str(workspace),
-                    arguments=json.dumps(args, ensure_ascii=False, indent=2, allow_nan=False))
+                    arguments=json.dumps(args, ensure_ascii=False, indent=2, allow_nan=False), **extra)
             done, _ = await asyncio.wait((closed, decision), timeout=timeout,
                                          return_when=asyncio.FIRST_COMPLETED)
             if closed.done() or ws.close_code is not None:
@@ -130,6 +148,7 @@ class Desktop:
                 qwenVoice=getattr(runtime.speaker, "preset", "vivian") if runtime else None,
                 speed=getattr(runtime.speaker, "speed", 1.0) if runtime else 1.0,
                 preset=os.getenv("NAIWA_VOICE", "").strip() or "Puck")
+        self.publish_devices()
 
     async def preview_voice(self, speaker):
         line = PREVIEW
@@ -158,14 +177,28 @@ class Desktop:
             publish(type="audition", error="试听失败。请检查本地模型、可用显存和电脑播放设备。")
 
     def command(self, data):
-        if data.get("type") == "approval_decision":
+        kind = data.get("type")
+        if kind == "approval_decision":
             decision = self.approvals.get(data.get("id"))
             if decision is not None and not decision.done():
                 decision.set_result(data.get("allow") is True)
             return
+        if kind == "pair_decision":
+            if self.pairing is not None:
+                self.pairing.decide(data.get("id"), data.get("allow"))
+            return
+        if kind == "revoke_device":
+            device_id = data.get("deviceId")
+            if self.pairing is not None and isinstance(device_id, str):
+                task = asyncio.create_task(self.pairing.revoke(device_id))
+                self._bg_tasks.add(task)
+                task.add_done_callback(self._bg_tasks.discard)
+            return
+        if kind == "paired_devices":
+            self.publish_devices()
+            return
         if not self.runtime:
             return
-        kind = data.get("type")
         if kind == "cancel":
             job = self.runtime.jobs.active.get(data.get("id"))
             if job:

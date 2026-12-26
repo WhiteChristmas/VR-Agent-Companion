@@ -24,6 +24,8 @@ data class VoiceUiState(
     val viewpoint: String = "正面",
     val role: CompanionRole = CompanionRole.NAIWA,
     val serverAddress: String = DEFAULT_BRIDGE_ADDRESS,
+    val isPaired: Boolean = false,
+    val pairingCode: String = "",
     val phase: ConnectionPhase = ConnectionPhase.DISCONNECTED,
     val statusDetail: String = "Ready to connect",
     val retrySeconds: Int = 0,
@@ -73,6 +75,8 @@ sealed interface Event {
     data class ReadConsole(val id: String, val mode: String, val cancel: Boolean = false) : Event
     data object CloseConsole : Event
     data class ServerAddressChanged(val value: String) : Event
+
+    data object UnpairClicked : Event
 
     data class MicPermissionUpdated(val granted: Boolean) : Event
 
