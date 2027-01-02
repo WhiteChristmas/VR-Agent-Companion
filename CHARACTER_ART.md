@@ -8,7 +8,8 @@
 |---|---|---|
 | 初始参照 | `build/portraits/whale-desktop.glb` | 首次迁移时读取，保留来源、署名、许可和校验值 |
 | 首版母版 | `art-local/whale/v22/whale-v22.blend` | 首次迁移时的网格、骨骼、动作和正交相机 |
-| 当前评审母版 | `art-local/whale/v55/whale-v55.blend` | 在副本中修改试衣体、服装、权重和修正形态键 |
+| 素体母版 | `art-local/whale/v56/whale-v56.blend` | [赤脚动作和独立鞋内足形](#whale-v56)，供造型与动作评审 |
+| 着装母版 | `art-local/whale/v55/whale-v55.blend` | 在副本中修改服装、权重和修正形态键 |
 | 原减面版本 | `build/portraits/v30.3/` | 保留早期头显几何、预览图及测量记录 |
 | 双端评审包 | `build/portraits/v55/` | [V55 双端候选](#whale-v55)、测量记录与本机试装包，未替换稳定模型 |
 | 旧研究工程 | `build/portraits/whale-study.blend` | 旧脚本可重建，仅供查阅 |
@@ -664,6 +665,11 @@ node tools/check_vrm_motion.mjs build/portraits/v31.1/headset/whale-portrait.glb
 ```
 
 本机 `build/portraits/v31.1/` 保存 `compare.png`、`actions.png`、`face.png` 和 `clients.png`。打开 `review.html` 默认定位伸懒腰第 37 帧，可拖动旋转、慢放、逐帧和定位 11 处动作。`V31.1-reach.mp4` 和 `V31.1-full.mp4` 各 18 秒、24 帧/秒，欢呼使用半速。评审图和视频使用电脑回放，未开启实时布料和指针追踪。试装包在 `trial/run-*/`，用同目录的 `review.json` 核对包内模型。均留在本机。
+
+<a id="whale-v56"></a>
+### V56 · 赤脚素体与穿鞋参照
+
+按[重建与验收步骤](docs/WHALE_BODY56.md)从 V55 另存。打开后默认显示赤脚第 16 帧。选择骨架并切换到 `V56 Kneel`，将播放范围设为 0 到 240 帧，可检查下跪、保持与起身。需要穿鞋参照时，隐藏赤脚网格并显示 `V56 Shoe fitting body`，选择原动作。新旧脚掌的顶点顺序不同，禁止按顶点序号直接转移鞋袜权重。
 
 <a id="whale-v55"></a>
 ### V55 · 提裙、落脚与跪坐后摆
