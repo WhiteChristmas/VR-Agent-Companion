@@ -27,7 +27,7 @@
   <a href="https://github.com/WhiteChristmas/Space-Agent-Companion-Models">3D Model Library</a>
 </p>
 
-> **6.1.0 · Voice update** (`versionCode 36`): PICO headset, Windows Control Center, and local bridge share the same version. Update the Windows bridge as well as the headset to get faster local CosyVoice replies. See [ROADMAP.md](ROADMAP.md) and [TASKS.md](TASKS.md#trial-600) for current status and open on-device checks.
+> **6.1.0 · Voice update** (`versionCode 36`). Update the Windows bridge and headset together for faster local CosyVoice replies. The [release channels](ROADMAP.md#channels) use different commits under the same version number. See the [application roadmap](ROADMAP.md#app-next), [character milestones](ROADMAP.md#character-next) and [next tasks](TASKS.md#next-work).
 
 ![Space Agent Companion 6.0.0 Windows Control Center preview showing a connected headset, next-step guidance, TLS address and fingerprint, live Codex task, and service components](docs/images/overview-6.png)
 

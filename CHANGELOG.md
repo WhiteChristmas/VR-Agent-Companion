@@ -2,6 +2,12 @@
 
 这里记录用户可见变化及验证范围。未来计划见 [ROADMAP.md](ROADMAP.md)。
 
+## 2027-01-03 · 下一阶段路线图
+
+- [应用计划](ROADMAP.md#app-next)从区分两份 6.1.0 构建、重连与语音体验开始，后续依次为 Codex 任务反馈、角色包、空间互动与跨天接续。[开发任务书](TASKS.md#next-work)补充验收步骤，[历史记录](docs/ROADMAP_HISTORY.md)保留旧版实测与复现入口。
+- [三角色计划](ROADMAP.md#character-next)列出大肥鱼 V56.1 到 V60 的制作与验收顺序，以及白龙娘和六款精修奶蛙的动作复查。[模型库计划](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/blob/main/ROADMAP.md)补充八个 GLB 的配对、检查与回退要求。
+- 本次仅更新文档。08c 语音测量、Q1 真机验收、V19 与 V55 同机对照、真实 CLI 接续和模型包导入均待验证。应用版本、送审包和模型附件保持不变。
+
 ## 2027-01-03 · 精修奶蛙、白龙娘与国区送审
 
 - [第二批模型](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/tag/models-pack-02)提供[八款 GLB 整包](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/download/models-pack-02/companion-models-02.zip)和单独下载。白龙娘提供头显版与电脑版，精修奶蛙提供三种装扮各自的单角色版与迷你工作室版。两个仓库已更新模型渲染图、下载入口和[使用范围](ASSETS.md#model-library)。GitHub 上 11 个附件的大小和 SHA-256 均与本地一致。
