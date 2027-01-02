@@ -115,7 +115,7 @@ def bake(src):
     src.extras["greetingStep"] = [round(v * 1000) for v in STEP]
 
 
-def measure(body, rig, name, shoe, rest):
+def measure(body, rig, name, shoe, rest, *, step=STEP, toe=0):
     anim = rig.animation_data
     slot = anim.action_slot.identifier
     action = anim.action = bpy.data.actions[name]
@@ -134,16 +134,30 @@ def measure(body, rig, name, shoe, rest):
         graph = bpy.context.evaluated_depsgraph_get()
         body.evaluated_get(graph).data.vertices.foreach_get("co", coords)
         delta = coords.reshape(-1, 3)[shoe] - rest
-        offset = np.mean(delta[moving], axis=0)
+        # Remove only the authored rigid yaw about the ankle. In the hold,
+        # compare to the specified landing, independently of the actual pose.
+        if toe:
+            foot = rig.pose.bones["foot.R"]
+            pivot = np.array(foot.bone.head_local)
+            shape = rest[moving] - pivot
+            rotation = (foot.matrix @ foot.bone.matrix_local.inverted()).to_3x3()
+            rotation = np.array(rotation)
+            assert np.linalg.norm(rotation[2] - (0, 0, 1)) < .001
+            rigid = shape @ (rotation - np.eye(3)).T
+        else:
+            rigid = 0
+        offset = np.mean(delta[moving] - rigid, axis=0)
         slides = [np.linalg.norm(delta[support], axis=1).max()]
         t = min(f/frames[-1], 1-f/frames[-1])
         if t < .08 or t > .34:
-            expected = np.array(STEP) if t > .34 else 0
+            expected = np.array(step) if t > .34 else 0
+            if toe and t > .34:
+                expected = expected + shape @ (np.array(turn("Z", toe).to_matrix()) - np.eye(3)).T
             slides.append(np.linalg.norm(delta[moving] - expected, axis=1).max())
         drift.append(float(max(slides)))
         lifts.append(float(offset[2]))
         travel.append(float(np.linalg.norm(offset[:2])))
-        errors.append(float(np.linalg.norm(delta[moving] - offset, axis=1).max()))
+        errors.append(float(np.linalg.norm(delta[moving] - rigid - offset, axis=1).max()))
         for side in "LR":
             hip, knee, foot = [rig.pose.bones[k + "." + side].head
                                for k in ("upper_leg", "lower_leg", "foot")]
@@ -156,11 +170,11 @@ def measure(body, rig, name, shoe, rest):
                   minLiftMm=min(lifts)*1000, kneeDegrees=[min(bends), max(bends)])
     assert max(drift) < .00025 and max(errors) < .00015, result
     assert min(lifts) > -.0002 and .020 < max(lifts) < .026, result
-    assert abs(max(travel) - STEP.length) < .00025, result
+    assert abs(max(travel) - step.length) < .00025, result
     # The authored rest pose has a 2.92 degree bend. Check the moving phase separately.
     assert 2.5 < min(bends) and min(middle) > 8 and max(bends) < 32, result
     return result
 
 
-def verify():
-    return measure_steps((CLIP,), measure)
+def verify(*, step=STEP, toe=0):
+    return measure_steps((CLIP,), lambda *args: measure(*args, step=step, toe=toe))

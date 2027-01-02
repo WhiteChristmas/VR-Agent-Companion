@@ -27,7 +27,7 @@ def amount(t):
     return float(smooth((t - 0.35) / 0.125) * smooth((0.65 - t) / 0.105))
 
 
-def carry(arm, shift):
+def carry(arm, shift, *, aim=None):
     """Two-link reach in armature space. Keep the palm facing the fold."""
     upper, fore, wrist = [arm.pose.bones[k] for k in TRACKS]
     a = fore.head - upper.head
@@ -36,7 +36,8 @@ def carry(arm, shift):
     d = line.length
     axis = line.normalized()
     along = (d * d + a.length_squared - b.length_squared) / (2 * d)
-    pole = (a - axis * axis.dot(a)).normalized()
+    direction = a if aim is None else aim - upper.head
+    pole = (direction - axis * axis.dot(direction)).normalized()
     assert abs(along) < a.length
     elbow = along * axis + sqrt(a.length_squared - along**2) * pole
     first, second = a.rotation_difference(elbow), b.rotation_difference(line - elbow)
@@ -63,7 +64,7 @@ def drape(xyz):
     return offset
 
 
-def sculpt(arm, times):
+def garment_poses(arm):
     from whale_silhouette import wardrobe_offset
 
     parts = [bpy.data.objects[n] for n in ("Outer skirt", "Lining")]
@@ -98,6 +99,11 @@ def sculpt(arm, times):
         points = np.einsum("ijk,ik->ij", mat, rest) + m[:, :, 3]
         return points, mat
 
+    return parts, basis, faces, dots, contacts, pose
+
+
+def sculpt(arm, times):
+    parts, basis, faces, dots, contacts, pose = garment_poses(arm)
     mid, grip = pose(times[-1] * 0.5)
     target = np.linalg.solve(grip, drape(mid)[:, :, None])[:, :, 0]
     delta = target.copy()
@@ -246,7 +252,7 @@ def bake(src):
     src.extras["greetingFold"] = stats
 
 
-def verify():
+def verify(*, lift_range=(98, 110), greeting_frames=32):
     from whale_pinch41 import greeting_pose
     from whale_pleat import OUTER
     import whale_emotion50
@@ -284,7 +290,7 @@ def verify():
             layers.append(sum(inner[i] != inner[j] for i, j in extra))
             lift = 1000 * (y[:, 2] - x[:, 2])
             peak = np.maximum(peak, [lift[:OUTER].max(), lift[OUTER:].max()])
-        assert ((peak > 98) & (peak < 110)).all(), peak
+        assert ((peak > lift_range[0]) & (peak < lift_range[1])).all(), peak
         assert max(layers) <= 3 and max(added) <= 4, (layers, added)
         report = dict(
             samples=len(added),
@@ -295,4 +301,4 @@ def verify():
             addedPeak=max(added),
             addedPairs=sum(added),
         )
-    return dict(greeting=report, emotion=whale_emotion50.verify())
+    return dict(greeting=report, emotion=whale_emotion50.verify(greeting_frames=greeting_frames))

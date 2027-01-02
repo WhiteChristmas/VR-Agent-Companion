@@ -117,7 +117,16 @@ for(const role of trial?["whale"]:["whale","dragon"]){
       assert.deepEqual(names,clips)
       assert.equal(names.length,48)
       if(trial&&Number(trial.slice(3))>=40){
-        assert.deepEqual(doc.asset.extras.greetingStep,[47,46,0],"Missing V40 greeting step in Blender axes")
+        const staggered = Number(trial.slice(3)) >= 55
+        assert.deepEqual(doc.asset.extras.greetingStep,staggered?[40,128,0]:[47,46,0],"Greeting step in Blender axes")
+        if (staggered) {
+          assert.equal(doc.asset.extras.greetingTurn,10)
+          const clip=doc.animations.find(c=>c.name==="tailGreeting")
+          assert.ok(clip.samplers.every(s=>doc.accessors[s.input].count===125),"Uneven greeting clock")
+          const passes=doc.asset.extras.rearDrape
+          assert.equal(passes.length,6)
+          assert.ok(passes.every(p=>p.added===0 && p.samples===24))
+        }
       }
       if(trial&&Number(trial.slice(3))>=41){
         const greeting=doc.animations.find(c=>c.name==="tailGreeting")

@@ -1,4 +1,6 @@
-# 大肥鱼 V35、V40、V45、V50、V51、V52、V53 与 V54 头显同机验收
+# 大肥鱼 V35、V40、V45、V50、V51、V52、V53、V54 与 V55 头显同机验收
+
+[V55 观察重点](WHALE_GREETING55.md)　等身观察问候时指腹与裙面、后脚转向和落地滑动。跪坐后从正后、两侧斜后分别看裙摆下缘与尾根，记录哪一只眼、哪个方向和哪段动作出现空隙。起身过程中也要检查。
 
 **当前保持 V19。** 本页说明如何取得和评审真实设备数据。工具只做本地检查，不连接设备，不安装应用，也不会启用语音或发布。没有获准使用的头显时，可准备模板、核对离线试装包、运行单测，佩戴与性能结论保持待验。
 
@@ -8,10 +10,10 @@
 
 每次选择一个候选，在同一份干净的应用代码上分别打包稳定模型 V19 和该候选。用 `git rev-parse HEAD` 记录完整提交号。两包和测试 APK 来自同一提交，应用仍使用同一应用 ID。试装会覆盖设备上已有的应用，须另获授权。保留可恢复的 V19 安装包。
 
-在仓库根目录用 Node.js 22 或更高版本、Python 3.11 或更高版本执行。下文以 V54 为例。复核 V35、V40、V45、V50、V51、V52 或 V53 时，将 `$version` 改为对应的数字字符串。已有验收记录时跳过初始化。
+在仓库根目录用 Node.js 22 或更高版本、Python 3.11 或更高版本执行。下文以 V55 为例。复核 V35、V40、V45、V50、V51、V52、V53 或 V54 时，将 `$version` 改为对应的数字字符串。已有验收记录时跳过初始化。
 
 ```powershell
-$version = "54"
+$version = "55"
 $dir = "build/portraits/v$version/acceptance"
 python tools/whale_trial.py --version $version --pair
 node tools/whale_acceptance.mjs --init --version $version
@@ -21,6 +23,7 @@ node tools/whale_acceptance.mjs --init --version $version
 
 | 候选 | 验收目录 | 对照包 | 候选包 |
 |---|---|---|---|
+| V55 | `build/portraits/v55/acceptance/` | `v19.apk` | `v55.apk` |
 | V54 | `build/portraits/v54/acceptance/` | `v19.apk` | `v54.apk` |
 | V53 | `build/portraits/v53/acceptance/` | `v19.apk` | `v53.apk` |
 | V52 | `build/portraits/v52/acceptance/` | `v19.apk` | `v52.apk` |
@@ -42,11 +45,11 @@ node tools/whale_acceptance.mjs --identity --version $version
 
 使用同一台已授权的 PICO 真机，保持同一次系统开机、场景、亮度、刷新率、应用目标帧率、角色尺寸和采集方法。每次启动独立应用进程。每轮先 V19，再测所选候选。保留原次序，热态数据另存。若中途重启设备、换包失败、发生静默回退或仪表用例跳过，请保留这组失败记录，在新的空目录重新准备完整对照。
 
-| 轮次 | 先测 V19 | 选择 V54 时 | 选择 V53 时 | 选择 V52 时 | 选择 V51 时 | 选择 V50 时 | 选择 V45 时 | 选择 V40 时 | 选择 V35 时 |
-|---|---|---|---|---|---|---|---|---|---|
-| 第一轮 | `01-v19.txt` | `02-v54.txt` | `02-v53.txt` | `02-v52.txt` | `02-v51.txt` | `02-v50.txt` | `02-v45.txt` | `02-v40.txt` | `02-v35.txt` |
-| 第二轮 | `03-v19.txt` | `04-v54.txt` | `04-v53.txt` | `04-v52.txt` | `04-v51.txt` | `04-v50.txt` | `04-v45.txt` | `04-v40.txt` | `04-v35.txt` |
-| 第三轮 | `05-v19.txt` | `06-v54.txt` | `06-v53.txt` | `06-v52.txt` | `06-v51.txt` | `06-v50.txt` | `06-v45.txt` | `06-v40.txt` | `06-v35.txt` |
+| 轮次 | 先测 V19 | 选择 V55 时 | 选择 V54 时 | 选择 V53 时 | 选择 V52 时 | 选择 V51 时 | 选择 V50 时 | 选择 V45 时 | 选择 V40 时 | 选择 V35 时 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 第一轮 | `01-v19.txt` | `02-v55.txt` | `02-v54.txt` | `02-v53.txt` | `02-v52.txt` | `02-v51.txt` | `02-v50.txt` | `02-v45.txt` | `02-v40.txt` | `02-v35.txt` |
+| 第二轮 | `03-v19.txt` | `04-v55.txt` | `04-v54.txt` | `04-v53.txt` | `04-v52.txt` | `04-v51.txt` | `04-v50.txt` | `04-v45.txt` | `04-v40.txt` | `04-v35.txt` |
+| 第三轮 | `05-v19.txt` | `06-v55.txt` | `06-v54.txt` | `06-v53.txt` | `06-v52.txt` | `06-v51.txt` | `06-v50.txt` | `06-v45.txt` | `06-v40.txt` | `06-v35.txt` |
 
 获准试装后，每次确认当前包、已断开电脑服务、没有动作预览、屏幕唤醒。按[开发手册](../DEVELOPMENT.md#v19-与-v30-同机对照)单独运行一次 `MotionSmokeTest#whaleCandidate`，设置 `whaleVersion` 为实际安装的模型版本。对照用 `19`，候选用 `$version`。使用 `-w -r` 和 `-e requireFrames yes`，将输出按上表命名到 `$dir`。无需录音、登录、开启摄像头或导出整机日志。只保留本次仪表结果。
 
@@ -87,7 +90,7 @@ node tools/whale_acceptance.mjs --check --version $version
 node --test tools/whale_acceptance.test.mjs tools/compare_whale_trials.test.mjs
 ```
 
-[三轮报告](../tools/whale_acceptance.mjs)以 JSON 输出，每轮列出 `V19`、所选的 `V54`、`V53`、`V52`、`V51`、`V50`、`V45`、`V40` 或 `V35` 和候选减基准的差值。`diagnostics` 复用[单轮工具](../tools/compare_whale_trials.mjs)，`render` 列出独立采集的首帧、样本数、逐帧 P50 与 P95、掉帧和峰值内存。百分位使用升序第 ⌈样本数 × 百分比⌉ 项。有效数据不足时只看缺项，条件不一致的数字不可用于发布判断。
+[三轮报告](../tools/whale_acceptance.mjs)以 JSON 输出，每轮列出 `V19`、所选的 `V55`、`V54`、`V53`、`V52`、`V51`、`V50`、`V45`、`V40` 或 `V35` 和候选减基准的差值。`diagnostics` 复用[单轮工具](../tools/compare_whale_trials.mjs)，`render` 列出独立采集的首帧、样本数、逐帧 P50 与 P95、掉帧和峰值内存。百分位使用升序第 ⌈样本数 × 百分比⌉ 项。有效数据不足时只看缺项，条件不一致的数字不可用于发布判断。
 
 - 每轮以 `1000 / targetFps` 毫秒为预算。候选 P95 超预算或高于该轮 V19 的 1.10 倍时记一次，两个条件同时满足仍只记一次。按未舍入数据比较，正好达到阈值不计。三轮中至少两轮触发就保留 V19，优先定位回退原因。10% 是当前计划的排查建议。
 - 候选三轮峰值 RSS 连续严格升高、任一人工失败、包身份不符、跳过或失败的测试都阻止替换。检查 `fail` 与 `missing` 定位问题。

@@ -47,6 +47,7 @@ PASSES = {
     "v52": "whale_grip52",
     "v53": "whale_cloth53",
     "v54": "whale_proportions54",
+    "v55": "whale_greeting55",
 }
 VERSIONS = (
     "v24.4", "v24.41", "v24.5", "v24.51", "v24.52", "v24.53",
@@ -984,10 +985,10 @@ def candidate(probe=False):
         if TAIL:
             result["tail"] = whale_tail_clearance.verify()
         for version, stage in passes.items():
+            options = passes["v55"].CHECKS.get(version, {}) if "v55" in passes else {}
             if version == "v49" and "v54" in passes:
-                result[version] = stage.verify(head_scale=passes["v54"].SIZE)
-            else:
-                result[version] = stage.verify()
+                options = {"head_scale": passes["v54"].SIZE}
+            result[version] = stage.verify(**options)
         return result
 
     src.extras["wardrobe"] = {

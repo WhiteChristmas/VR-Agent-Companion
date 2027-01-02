@@ -171,7 +171,7 @@ def lip_sampler():
     return keys, pairs
 
 
-def verify():
+def verify(*, greeting_frames=32):
     from check_whale_face39 import poses
 
     keys, pairs = lip_sampler()
@@ -198,6 +198,7 @@ def verify():
                 frames += 1
                 if pairs({k: fc.evaluate(t) for k, fc in curves.items()}):
                     action_hits[action.name] += 1
-    assert clips >= 44 and sum(samples.values()) == 873
+    assert samples["tailGreeting"] == greeting_frames
+    assert clips >= 44 and sum(samples.values()) == 841 + greeting_frames
     return dict(samples=sum(samples.values()), contacts=dict(hits), vowelGridPeak=peak,
                 clips=clips, frames=frames, actionContacts=dict(action_hits))

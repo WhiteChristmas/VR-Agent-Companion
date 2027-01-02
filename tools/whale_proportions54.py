@@ -185,7 +185,7 @@ def span(obj, axis=0):
     return round(float(np.ptp(values[:, axis])) * 1000, 2)
 
 
-def verify():
+def verify(*, greeting_range=(1099, 1104)):
     """Measure exported surfaces and posed cloth independently of authoring metadata."""
     hair = bpy.data.objects["Hair"]
     rest = dict(headHeight=span(head_object(), 2), irisSpan=span(bpy.data.objects["WhaleIris"]),
@@ -210,6 +210,6 @@ def verify():
         scene.frame_set(16)
         idle = span(skirt.evaluated_get(bpy.context.evaluated_depsgraph_get()))
         hip = round(1000 * (rig.pose.bones["hips"].head.x - rig.data.bones["hips"].head_local.x), 2)
-        assert 1099 < greeting < 1104 and 790 < idle < 825 and 42 < hip < 46, (greeting, idle, hip)
+        assert greeting_range[0] < greeting < greeting_range[1] and 790 < idle < 825 and 42 < hip < 46, (greeting, idle, hip)
     return dict(restMm=rest, shinWidthDepthMm=legs, idleHipMm=hip,
                 skirtWidthMm=dict(greeting=greeting, idle=idle), stance=whale_standing54.verify())

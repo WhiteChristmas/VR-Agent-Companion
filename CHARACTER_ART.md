@@ -8,9 +8,9 @@
 |---|---|---|
 | 初始参照 | `build/portraits/whale-desktop.glb` | 首次迁移时读取，保留来源、署名、许可和校验值 |
 | 首版母版 | `art-local/whale/v22/whale-v22.blend` | 首次迁移时的网格、骨骼、动作和正交相机 |
-| 当前评审母版 | `art-local/whale/v54/whale-v54.blend` | 在副本中修改试衣体、服装、权重和修正形态键 |
+| 当前评审母版 | `art-local/whale/v55/whale-v55.blend` | 在副本中修改试衣体、服装、权重和修正形态键 |
 | 原减面版本 | `build/portraits/v30.3/` | 保留早期头显几何、预览图及测量记录 |
-| 双端评审包 | `build/portraits/v54/` | [V54 双端候选](#whale-v54)、测量记录与本机试装包，未替换稳定模型 |
+| 双端评审包 | `build/portraits/v55/` | [V55 双端候选](#whale-v55)、测量记录与本机试装包，未替换稳定模型 |
 | 旧研究工程 | `build/portraits/whale-study.blend` | 旧脚本可重建，仅供查阅 |
 
 工程、贴图、模型、录音和评审图只留在本地。仓库提交制作工具、测试、文档和允许公开的数值记录。私人资源的使用条件见 [ASSETS.md](ASSETS.md)。协作者先确认素材授权，再通过获准渠道取得对应版本的工程。仅从公开代码不能还原私人美术修改。
@@ -664,6 +664,13 @@ node tools/check_vrm_motion.mjs build/portraits/v31.1/headset/whale-portrait.glb
 ```
 
 本机 `build/portraits/v31.1/` 保存 `compare.png`、`actions.png`、`face.png` 和 `clients.png`。打开 `review.html` 默认定位伸懒腰第 37 帧，可拖动旋转、慢放、逐帧和定位 11 处动作。`V31.1-reach.mp4` 和 `V31.1-full.mp4` 各 18 秒、24 帧/秒，欢呼使用半速。评审图和视频使用电脑回放，未开启实时布料和指针追踪。试装包在 `trial/run-*/`，用同目录的 `review.json` 核对包内模型。均留在本机。
+
+<a id="whale-v55"></a>
+### V55 · 提裙、落脚与跪坐后摆
+
+[测量、复查和未决项](docs/WHALE_GREETING55.md)。从 V54 母版另存 V55。使用下方 V52 至 V53 的命令，把循环改成 `foreach ($v in 55)`。缺少 V54 时从已有的上一版继续，V50 之后的母版依次是 52、53、54、55。
+
+在 [问候脚本](tools/whale_greeting55.py)调整肘部方向、后脚位移、脚尖朝向和 `GreetingFold`。手臂、表情与裙摆共享问候时间轴。用 [坐姿脚本](tools/whale_hem55.py)调整 `SeatedDrape` 的侧后扇区。两种形态单独复查，保留 V54 的头身与小腿。重复制作时先归档原母版。改变网格顺序、绑定或形态后须重新校准[花边修正量](tools/whale_trim55.py)，并对最终两份模型重新采样。
 
 <a id="whale-v54"></a>
 ### V54 · 全身比例和站姿

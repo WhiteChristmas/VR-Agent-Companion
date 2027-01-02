@@ -8,7 +8,7 @@ import {compareTrials} from "./compare_whale_trials.mjs"
 import {deliveryVersions} from "./whale_mobile.mjs"
 
 function runOrder(candidate) {
-  if (![35, 40, 45, 50, 51, 52, 53, 54].includes(candidate) || !deliveryVersions.includes(String(candidate))) throw Error()
+  if (![35, 40, 45, 50, 51, 52, 53, 54, 55].includes(candidate) || !deliveryVersions.includes(String(candidate))) throw Error()
   return [19, candidate, 19, candidate, 19, candidate]
 }
 const reviewItems = [
@@ -218,7 +218,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     main(process.argv.slice(2))
   } catch {
-    console.error("Check --init / --identity / --check [--version 35|40|45|50|51|52|53|54], Python 3.11+ and local inputs. Existing files are never overwritten.")
+    console.error("Check --init / --identity / --check [--version 35|40|45|50|51|52|53|54|55], Python 3.11+ and local inputs. Existing files are never overwritten.")
     process.exitCode = 2
   }
 }

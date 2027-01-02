@@ -82,7 +82,7 @@ internal class WhaleTracks(
 /** The pinch spans the fifth and sixth springs. Preserve authored motion and direct input. */
 internal fun greetingSpringScale(joint: String, fold: Float): Float {
     if (joint != "DS_skirt_5_02" && joint != "DS_skirt_6_02") return 1f
-    if (!fold.isFinite() || fold <= .15f) return 1f
-    val t = ((fold - .15f) / .7f).coerceAtMost(1f)
+    if (!fold.isFinite() || fold <= .01f) return 1f
+    val t = ((fold - .01f) / .38f).coerceAtMost(1f)
     return 1f - .9f * t * t * (3f - 2f * t)
 }

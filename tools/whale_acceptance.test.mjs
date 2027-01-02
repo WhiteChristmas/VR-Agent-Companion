@@ -150,7 +150,7 @@ test("V40 keeps the V35 review gates and rejects a V35 run or log", () => {
   assert.throws(() => acceptanceForm(19))
 })
 
-test("isolated CLI keeps V35, V40, V45, V50, V51, V52, V53 and V54 packages, forms and logs separate", t => {
+test("isolated CLI keeps V35, V40, V45, V50, V51, V52, V53, V54 and V55 packages, forms and logs separate", t => {
   const temp = resolve(tmpdir())
   const root = mkdtempSync(join(temp, "whale-review-"))
   t.after(() => {
@@ -204,7 +204,7 @@ for version in (19, int(sys.argv[2])):
   assert.equal(checked.status, 0, checked.stdout)
   assert.equal(JSON.parse(checked.stdout).status, "readyForReview")
 
-  for (const version of [40,45,50,51,52,53,54]) {
+  for (const version of [40,45,50,51,52,53,54,55]) {
     const key = "V" + version
     const args = ["--version", String(version)]
     const dir = join(root, `build/portraits/v${version}/acceptance`)
@@ -242,7 +242,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 sys.path.insert(0, "tools")
 import whale_trial as trial
-for version in ("35", "40", "45", "50", "51", "52", "53", "54"):
+for version in ("35", "40", "45", "50", "51", "52", "53", "54", "55"):
     base = trial.ROOT / f"build/portraits/v{version}"
     pair = base / "acceptance"
     control = trial.ROOT / "app/src/main/assets/whale-portrait.glb"

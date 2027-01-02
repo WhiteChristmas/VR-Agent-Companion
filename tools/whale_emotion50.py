@@ -60,7 +60,7 @@ def mouth_poses(keys):
     yield from combinations(GAINS)
 
 
-def verify():
+def verify(*, greeting_frames=32):
     _, pairs = lip_sampler()
     samples, peak = Counter(), {}
     for label, weights in combinations(EMOTIONS):
@@ -69,5 +69,5 @@ def verify():
     assert len(samples) == 25 and sum(samples.values()) == 3025
     assert not any(peak.values()), peak
     mouth = measure(mouth_poses)
-    assert mouth["samples"] == 2083 and not mouth["intersections"], mouth
+    assert mouth["samples"] == 2051 + greeting_frames and not mouth["intersections"], mouth
     return dict(samples=sum(samples.values()), gridPeak=peak, mouth=mouth)

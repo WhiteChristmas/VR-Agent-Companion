@@ -104,7 +104,7 @@ def relax(points, previous, root, faces, groups, poses, conflicts, edges):
             break
 
 
-def preserve(pieces, faces, previous, report):
+def preserve(pieces, faces, previous, report, *, shape=drape, solve=relax, attempts=9):
     root = np.concatenate([piece[2] for piece in pieces])
     groups, contacts = contact_query(np.concatenate([piece[1] for piece in pieces]), faces)
     sides = np.vstack([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
@@ -119,10 +119,10 @@ def preserve(pieces, faces, previous, report):
     finally:
         scene.frame_set(frame)
 
-    target = drape(previous)
+    target = shape(previous)
     points = target.copy()
     conflicts = set()
-    for step in range(9):
+    for step in range(attempts):
         added = set()
         for index, (base, maps, allowed) in enumerate(poses):
             posed = base + np.einsum("nij,nj->ni", maps, points - root)
@@ -131,7 +131,7 @@ def preserve(pieces, faces, previous, report):
             break
         # Keep previously resolved contacts active for the next iteration.
         conflicts.update(added)
-        relax(points, previous, root, faces, groups, poses, conflicts, edges)
+        solve(points, previous, root, faces, groups, poses, conflicts, edges)
     else:
         raise ValueError(f"Seated side returns still introduce {len(added)} contacts")
 
@@ -164,14 +164,14 @@ def apply():
     return report
 
 
-def verify():
-    """Recheck the late hold using the same view angles and rays as V48."""
+def verify(*, at=173):
+    """Recheck a seated hold using the same view angles and rays as V48."""
     scene = bpy.context.scene
     skirt = imported_skirt()
     assert skirt.find_armature().animation_data.action.name == "sitSeiza"
     frame = scene.frame_current_final
     try:
-        scene.frame_set(173)
+        scene.frame_set(at)
         assert skirt.data.shape_keys.key_blocks[KEY].value == 1
         cloth = skirt.evaluated_get(bpy.context.evaluated_depsgraph_get())
         assert cloth.matrix_world.is_identity
@@ -187,6 +187,6 @@ def verify():
             assert view["rays"] == 10268
             assert view["misses"] <= misses and view["above25mm"] <= high, (degrees, view)
             views[degrees] = view
-        return dict(frame=173, byAngle=views)
+        return dict(frame=at, byAngle=views)
     finally:
         scene.frame_set(int(frame), subframe=frame % 1)

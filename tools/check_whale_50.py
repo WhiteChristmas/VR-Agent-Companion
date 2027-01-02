@@ -14,13 +14,14 @@ import whale_gather50
 import whale_pinch41
 
 
-def inspect(model, *, head_scale=1.0):
-    report = inspect_lips(model)
+def inspect(model, *, head_scale=1.0, checks=None):
+    checks = checks or {}
+    report = inspect_lips(model, **checks.get("v47", {}))
     report.update(
         v48=whale_drape48.verify(),
         v49=whale_locks49.verify(head_scale=head_scale),
         grip=whale_pinch41.verify(),
-        v50=whale_gather50.verify(),
+        v50=whale_gather50.verify(**checks.get("v50", {})),
     )
     tail = verify_actions({"tailGreeting"}, half_steps=True)["tailGreeting"]
     assert tail["samples"] == 126

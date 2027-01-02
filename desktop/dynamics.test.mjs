@@ -150,7 +150,8 @@ test("pinch limits just two springs, including while a greeting fades out", () =
   }
   const reference=make(),pinned=make()
   for(const [clip,weight,travel] of [
-    ["tailGreeting",0,1],["tailGreeting",1,.1],["wave",.5,.55],["wave",0,1],["wave",NaN,1],
+    ["tailGreeting",0,1],["tailGreeting",.01,1],["tailGreeting",.20,.55],
+    ["tailGreeting",.39,.1],["tailGreeting",1,.1],["wave",.5,.1],["wave",.2,.55],["wave",0,1],["wave",NaN,1],
   ]){
     reference.restore()
     pinned.restore()
