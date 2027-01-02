@@ -2,15 +2,16 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {record,display,labels,taskActionHint} from "./cli.mjs"
-import {updateClients,offlineTasks,approvalQueue,pairQueue,matchesMemoryContext,reduceCodexState,connectionSummary,timingProgress,timingRoleNotice,timingExportRisk} from "./connections.mjs"
+import {updateClients,headsetRoles,updateTiming,timingLabel,offlineTasks,approvalQueue,pairQueue,matchesMemoryContext,reduceCodexState,connectionSummary,timingProgress,timingRoleNotice,timingExportRisk} from "./connections.mjs"
 
 test("late disconnect preserves the new socket and its tasks at the same IP",()=>{
-  const old={peer:"192.0.2.5",connectionId:"old",type:"status"}
+  const old={peer:"192.0.2.5",connectionId:"old",type:"status",state:"connected"}
   const fresh={...old,connectionId:"new"}
   const offline={...old,type:"offline"}
   let clients=updateClients(updateClients({},old),fresh)
   clients=updateClients(clients,offline)
-  assert.deepEqual(clients,{new:fresh.peer})
+  assert.deepEqual(Object.keys(clients),["new"])
+  assert.equal(clients.new.peer,fresh.peer)
   assert.deepEqual(updateClients(clients,{...fresh,type:"offline"}),{})
   const tasks=[{...old,status:"running"},{...fresh,status:"running"},{...old,status:"done"},
     {name:"run_codex_task",status:"running"}]
@@ -19,8 +20,9 @@ test("late disconnect preserves the new socket and its tasks at the same IP",()=
 
 test("repeated connected events do not leave a phantom headset",()=>{
   for(const connectionId of ["socket",undefined]){
-    const e={type:"status",peer:"192.0.2.4",connectionId}
+    const e={type:"status",state:"connected",peer:"192.0.2.4",connectionId}
     const clients=updateClients(updateClients({},e),e)
+    assert.equal(Object.keys(clients).length,1)
     assert.deepEqual(updateClients(clients,{...e,type:"offline"}),{})
   }
 })
@@ -166,6 +168,63 @@ test("taskActionHint clarifies who needs to act and distinguishes cancelling fro
   assert.equal(tasks[0].status,"cancelled")
 })
 
+test("desktop separates an authenticated socket from text, voice and CLI readiness",()=>{
+  const params={service:{type:"listening",address:"wss://192.0.2.8:8765"},connected:true}
+  const status=(state,audio_input)=>({type:"status",state,audio_input,peer:"192.0.2.4",connectionId:"new"})
+  let clients=updateClients({},status("ready"))
+  assert.match(connectionSummary({...params,clients}).nextStep,/语音.*准备|正在连接语音/)
+  clients=updateClients(clients,status("connected",false))
+  assert.match(connectionSummary({...params,clients}).headline,/文字/)
+  assert.doesNotMatch(connectionSummary({...params,clients}).nextStep,/直接语音/)
+  clients=updateClients(clients,status("voice_error"))
+  assert.match(connectionSummary({...params,clients}).nextStep,/重试语音/)
+  clients=updateClients(clients,status("connecting"))
+  assert.doesNotMatch(connectionSummary({...params,clients}).nextStep,/直接语音/)
+  clients=updateClients(clients,status("connected",true))
+  assert.match(connectionSummary({...params,clients,service:{...params.service,voice:"off"}}).headline,/朗读已关闭/)
+  assert.match(connectionSummary({...params,clients,codex:{info:{available:false}}}).nextStep,/Codex/)
+  assert.match(connectionSummary({...params,clients,codex:{checking:true}}).nextStep,/检测/)
+  clients=updateClients(clients,{...status("connected",false),connectionId:"other"})
+  assert.match(connectionSummary({...params,clients}).headline,/多台/)
+  assert.match(connectionSummary({...params,clients,pendingCount:1}).nextStep,/审批/)
+})
+
+test("role display belongs to an active connection and never leaks across reconnects",()=>{
+  const conn={type:"status",state:"connected",peer:"192.0.2.4",connectionId:"first"}
+  let clients=updateClients({},conn)
+  clients=updateClients(clients,{type:"character",id:"dragon"}) // legacy, unambiguous
+  clients=updateClients(clients,{...conn,state:"thinking"})
+  assert.match(headsetRoles(clients),/龙娘/)
+  clients=updateClients(clients,{...conn,connectionId:"second"})
+  assert.equal(updateClients(clients,{type:"character",id:"whale"}),clients)
+  clients=updateClients(clients,{type:"character",id:"whale",connectionId:"second"})
+  assert.match(headsetRoles(clients),/龙娘.*大肥鱼/)
+  clients=updateClients(clients,{...conn,type:"offline"})
+  clients=updateClients(clients,{type:"character",id:"dragon",connectionId:"first"})
+  assert.doesNotMatch(headsetRoles(clients),/龙娘/)
+  assert.match(headsetRoles(clients),/大肥鱼/)
+  assert.match(headsetRoles(updateClients(clients,{...conn,connectionId:"second",state:"disconnected"})),/未连接/)
+})
+
+test("a late playback receipt cannot replace the timing for a newer turn or connection",()=>{
+  const e={type:"timing",connectionId:"fresh",turnId:2,asr:100,total:523}
+  const previous={...e,turnId:1}
+  let current=updateTiming(previous,e)
+  assert.doesNotMatch(timingLabel(current),/首音/)
+  assert.equal(updateTiming(current,{...previous,playback:10}),current)
+  assert.equal(updateTiming(current,{...e,connectionId:"old",playback:22}),current)
+  const ack={...e,total:579,playback:56,audioSource:"audio_track"}
+  current=updateTiming(current,ack)
+  assert.equal(current,ack)
+  assert.match(timingLabel(ack),/语音回复首音估计/)
+  assert.match(timingLabel({...ack,asr:null}),/文字回复/)
+  assert.match(timingLabel({...ack,audioSource:"legacy"}),/旧版/)
+  assert.equal(updateTiming(current,{...ack,total:888}),ack)
+  assert.equal(updateTiming(current,{type:"offline",connectionId:"old"}),ack)
+  assert.equal(updateTiming(current,{type:"offline",connectionId:"fresh"}),null)
+  assert.equal(updateTiming(null,ack),null)
+})
+
 test("connectionSummary gives one clear next step for every lifecycle and preview state",()=>{
   assert.match(connectionSummary({service:{type:"stopped"},connected:false}).nextStep,/启动服务/)
   assert.match(connectionSummary({service:{type:"starting"},connected:false}).headline,/正在启动/)
@@ -175,7 +234,8 @@ test("connectionSummary gives one clear next step for every lifecycle and previe
   assert.match(connectionSummary({service:{type:"listening",address:"wss://192.168.1.10:8765"},connected:false,pairPendingCount:1}).nextStep,/配对码/)
   assert.match(connectionSummary({service:{type:"listening",address:"wss://192.168.1.10:8765"},connected:false}).nextStep,/输入下方地址/)
   assert.match(connectionSummary({service:{type:"listening",address:"wss://192.168.1.10:8765"},connected:true,peers:["192.168.1.20"],pendingCount:2}).nextStep,/审批 2 项/)
-  assert.match(connectionSummary({service:{type:"listening",address:"wss://192.168.1.10:8765"},connected:true,peers:["192.168.1.20"]}).nextStep,/可直接语音对话/)
+  assert.match(connectionSummary({service:{type:"listening",address:"wss://192.168.1.10:8765"},connected:true,peers:["192.168.1.20"]}).nextStep,/核对语音状态/)
+  assert.match(connectionSummary({service:{type:"listening",asr:"Gemini Live"},clients:{x:{mode:"unspecified"}},connected:true}).nextStep,/麦克风权限/)
 })
 
 test("one task ID transitions cleanly across awaiting_approval, running, unknown and final states",()=>{

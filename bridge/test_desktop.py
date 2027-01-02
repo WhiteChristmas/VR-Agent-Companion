@@ -132,6 +132,15 @@ class DesktopTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("offline", self.publish.call_args.kwargs["type"])
         ws.send.assert_awaited_with(payload)
 
+    async def test_character_update_is_scoped_to_the_headset_connection(self):
+        socket = AsyncMock(remote_address=("127.0.0.1", 9999))
+        ws = self.desktop.observe(socket)
+        payload = json.dumps({"type": "character", "id": "dragon"})
+        self.publish.reset_mock()
+        await ws.send(payload)
+        self.publish.assert_called_once_with(type="character", id="dragon", connectionId=ws.connection_id)
+        socket.send.assert_awaited_once_with(payload)
+
     async def test_preview_is_local_and_does_not_apply_or_fallback(self):
         self.runtime.speaker = speaker = Speaker(AsyncMock())
         speaker.provider = "gemini"

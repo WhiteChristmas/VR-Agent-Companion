@@ -5,7 +5,7 @@ import {Avatar} from "./Avatar"
 import {Console} from "./Console"
 import {record,labels,isActiveStatus,taskActionHint} from "./cli.mjs"
 import {diagnosticLines,previewLine} from "./diagnostics.mjs"
-import {connectionKey,updateClients,offlineTasks,approvalQueue,pairQueue,matchesMemoryContext,reduceCodexState,connectionSummary,timingProgress,characters,timingRoleNotice,timingExportRisk} from "./connections.mjs"
+import {connectionKey,updateClients,headsetRoles,updateTiming,timingLabel,offlineTasks,approvalQueue,pairQueue,matchesMemoryContext,reduceCodexState,connectionSummary,timingProgress,characters,timingRoleNotice,timingExportRisk} from "./connections.mjs"
 import "./styles.css"
 
 // Keep the Windows process pipe independent of the user's console code page.
@@ -197,7 +197,6 @@ function App(){
   }
   const [pending,setPending]=useState([])
   const [previewRole,choosePreview]=useState(()=>Object.hasOwn(characters,localStorage.getItem("role"))?localStorage.getItem("role"):"naiwa")
-  const [headsetRole,setHeadsetRole]=useState(null)
   const [modelPreview,setModelPreview]=useState(null)
   const modelFile=previewRole==="naiwa"?"avatar.glb":previewRole+".glb"
   const currentModel=modelPreview?.file===modelFile?modelPreview:{file:modelFile,phase:"loading"}
@@ -214,7 +213,7 @@ function App(){
     }
   }
   const [page,go]=useState(0),[service,S]=useState({type:"starting"}),[clients,C]=useState({}),[tasks,T]=useState([]),[chat,H]=useState([]),[pet,P]=useState({}),[memory,M]=useState({items:[]}),[note,N]=useState(""),[auto,A]=useState(false),[mini,B]=useState(false),[warning,W]=useState(""),[copied,copy]=useState(false),[logs,L]=useState([])
-  const peers=[...new Set(Object.values(clients))],connected=peers.length>0,online=service.type==="listening"
+  const peers=[...new Set(Object.values(clients).map(c=>c.peer))],connected=peers.length>0,online=service.type==="listening"
   const running=tasks.filter(t=>isActiveStatus(t.status)).length
   const jobs=tasks.filter(t=>t.name==="run_codex_task"&&!t.archived)
   const live=jobs.find(t=>isActiveStatus(t.status))
@@ -229,10 +228,10 @@ function App(){
         case "codex_info":setCodexState(old=>reduceCodexState(old,e));break
         case "proactive_config":if(e.config)setProactive(e.config);break
         case "timing_export_state":if(e.state){setTimingExport(e.state);setTimingMode(e.state.mode||"warm");setTimingSentence(e.state.nextSentence||1)}break
-        case "character":if(Object.hasOwn(characters,e.id))setHeadsetRole(e.id);break
+        case "character":C(old=>updateClients(old,e));measure(old=>updateTiming(old,e));break
         case "audition":update(e);break
-        case "timing":measure(e);break
-        case "starting": measure(null);update(null);W("");setCodexState(old=>reduceCodexState(old,e));S(e);break
+        case "timing":measure(old=>updateTiming(old,e));break
+        case "starting": C({});measure(null);update(null);W("");setCodexState(old=>reduceCodexState(old,e));S(e);break
         case "listening":
           if(["strict","workspace","full"].includes(e.toolPolicy))setToolPolicy(e.toolPolicy)
           if(e.credentials)setCredentials(e.credentials)
@@ -244,11 +243,15 @@ function App(){
         case "tool_policy":
           if(["strict","workspace","full"].includes(e.mode))setToolPolicy(e.mode)
           break
-        case "stopped": setTimingExport({enabled:false});S(e);C({});P({});M({items:[]});setDevices([]);setHeadsetRole(null);setCodexState(old=>reduceCodexState(old,e));log("服务已停止")
+        case "stopped": setTimingExport({enabled:false});S(e);C({});P({});M({items:[]});setDevices([]);measure(null);setCodexState(old=>reduceCodexState(old,e));log("服务已停止")
           T(old=>old.map(t=>isActiveStatus(t.status)?{...t,status:"unknown"}:t));break
-        case "status":if(e.state==="connected"){C(old=>updateClients(old,e));log("头显已连接 "+e.peer)}break
+        case "status":
+          C(old=>updateClients(old,e))
+          if(e.state==="connected")log("头显已连接 "+e.peer)
+          break
         case "offline":
           C(old=>updateClients(old,e))
+          measure(old=>updateTiming(old,e))
           P(old=>connectionKey(old)===connectionKey(e)?{}:old)
           log("连接已结束 "+e.peer)
           T(old=>offlineTasks(old,e));break
@@ -305,14 +308,14 @@ function App(){
     }
   },[page,service,chat,memoryRole,memoryDevice])
   const avatar=<Avatar key={previewRole} onPreview={setModelPreview} modelFile={modelFile} pet={pet}/>
-  const conn=connectionSummary({service,connected,peers,pairPendingCount:pairPending.length,pendingCount:pending.length})
+  const conn=connectionSummary({service,connected,peers,clients,codex:codexState,pairPendingCount:pairPending.length,pendingCount:pending.length})
   const button=<button className="primary" disabled={service.type==="starting"} onClick={()=>{
     if(!online)return send("start")
     const warning=timingRisk?timingRisk+"停止服务后未保存的计时将丢失。\n":""
     if((connected||running||warning)&&!confirm(warning+"停止服务会断开头显并中断任务，确定继续吗？"))return
     send("stop")
   }}><Power/>{online?"停止服务":"启动服务"}</button>
-  const systems=[["语音识别",Mic,service.asr],["语音合成",AudioLines,service.voice],["语言模型",Brain,service.model],["电脑工具",Terminal,online?(codexState.checking?"正在检测 Codex…":codexInfo?.available?(codexInfo.version?"Codex "+codexInfo.version:"Codex CLI"):"未找到可用 Codex"):""]]
+  const systems=[["语音识别",Mic,service.asr],["语音合成",AudioLines,voices[service.voice]||service.voice],["语言模型",Brain,service.model],["电脑工具",Terminal,online?(codexState.checking?"正在检测 Codex…":codexInfo?.available?(codexInfo.version?"Codex "+codexInfo.version:"Codex CLI"):"未找到可用 Codex"):""]]
   function task(t,detail){
     const Icon=t.status==="done"?Check:t.status==="awaiting_approval"?Clock3:t.status==="running"?LoaderCircle:AlertCircle
     if(t.name==="run_codex_task"&&!t.archived){
@@ -351,7 +354,7 @@ function App(){
         <div className="intro"><div className="tag"><Glasses/> PICO SPACE PRO</div>
         <h2>{conn.headline}</h2>
         <p>{conn.detail}</p>
-        <p>下一步：{conn.nextStep}</p>
+        <p>{conn.nextStep}</p>
         {online&&<button className="ip" onClick={async()=>{try{await navigator.clipboard.writeText(service.address);copy(true);setTimeout(()=>copy(false),1800)}catch{W("请手动复制地址")}}}><Wifi/>{service.address}{copied?<Check/>:<Copy/>}</button>}{!online&&button}
         {online&&conn.isLoopbackPreview&&<p>提示：本机回环地址仅限当前电脑预览，请勿填入独立头显。</p>}
         {online&&service.tls&&service.fingerprint&&<p>TLS 加密 · 指纹 {service.fingerprint}</p>}</div>
@@ -362,7 +365,7 @@ function App(){
       {systems.map(([label,Icon,value])=><div className="line" key={label}><i><Icon/></i>{label}<small title={value}>{value||"—"}</small></div>)}</section></div>
     </>}
     {page===1&&<section><h3>本次运行的对话<button onClick={()=>H([])}>清除显示</button></h3>
-    {latency&&<p>最近首音 {latency.total} ms{latency.endpoint!=null?" · 端点 "+latency.endpoint+" ms":""} · {latency.asr==null?"文字输入":"识别 "+latency.asr+" ms"} · 首句 {latency.firstSentence??latency.thinking} ms · 合成 {latency.synthesis} ms{latency.send!=null?" · 发送 "+latency.send+" ms":""}{latency.playback!=null?" · 头显播放 "+latency.playback+" ms":""}</p>}
+    {latency&&<p role="status">{timingLabel(latency)} · {latency.total} ms{latency.playback==null?" · 等待头显播放回执":""}{latency.endpoint!=null?" · 端点 "+latency.endpoint+" ms":""} · {latency.asr==null?"文字输入":"识别 "+latency.asr+" ms"} · 首句 {latency.firstSentence??latency.thinking} ms · 合成 {latency.synthesis} ms{latency.send!=null?" · 发送 "+latency.send+" ms":""}{latency.playback!=null?" · 头显播放 "+latency.playback+" ms":""}</p>}
     {!chat.length&&<p>连接头显后，这里会同步显示最近 100 条对话。</p>}
     {chat.map((x,i)=><article key={i}><time>{x.time}</time><b>{({user:"你",agent:x.name,system:"系统"})[x.role]||x.role}</b><pre>{x.text}</pre></article>)}</section>}
     {page===2&&<section><h3>任务记录 <small>{running} 个执行中</small></h3>{tasks.length?tasks.map(t=>task(t,true)):empty}</section>}
@@ -409,7 +412,7 @@ function App(){
       <div className="roster"><div role="group" aria-label="电脑本地预览角色">
         {Object.entries(characters).map(([id,label])=><button key={id} aria-pressed={previewRole===id} onClick={()=>selectRole(id)}>{label}</button>)}
       </div><button onClick={()=>send("mini")}><PictureInPicture2/>迷你窗口</button></div>
-      <p>电脑本地预览：{characters[previewRole]} · 头显当前对话角色：{connected?(characters[headsetRole]||"奶蛙（默认）"):"未连接头显"}。切换此处仅预览电脑模型，不会改变头显的对话角色、音色或记忆。</p>
+      <p>电脑预览 · {characters[previewRole]}　头显对话 · {headsetRoles(clients)}。切换预览不会改变头显的角色、音色或记忆。</p>
       {avatar}
       {previewRole==="whale" && <p>设定：蓝发鲸鱼娘 · 推理硬核、爱白米饭、嘴硬不认大肥鱼。试试对她说「大肥鱼」「事已至此」「摸鱼」。</p>}
       <p role="status">{previewLine(build,currentModel)}</p>

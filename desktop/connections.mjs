@@ -2,13 +2,61 @@
 export const connectionKey = event => event.connectionId ?? event.peer
 
 export function updateClients(clients, event) {
+  if(event.type==="character"){
+    if(!Object.hasOwn(characters,event.id))return clients
+    const ids=Object.keys(clients)
+    const id=connectionKey(event)??(ids.length===1?ids[0]:null)
+    if(!id||!Object.hasOwn(clients,id))return clients
+    return {...clients,[id]:{...clients[id],role:event.id}}
+  }
   const key = connectionKey(event)
-  if (event.type === "offline") {
+  if (!key) return clients
+  if (event.type === "offline" || event.state==="disconnected") {
     const next = {...clients}
     delete next[key]
     return next
   }
-  return {...clients, [key]:event.peer}
+  // A paired transport is usable before Live is joined. An idle/thinking
+  // notification must not reset an established connection's capabilities.
+  if (event.type !== "status") return clients
+  let mode
+  switch(event.state){
+    case "ready":
+    case "connecting":mode="pending";break
+    case "voice_error":mode="error";break
+    case "connected":
+      mode=event.audio_input===false?"text":event.audio_input===true?"voice":"unspecified"
+      break
+    default:return clients
+  }
+  return {...clients,[key]:{peer:event.peer,mode,role:clients[key]?.role}}
+}
+
+export function headsetRoles(clients){
+  const sessions=Object.values(clients)
+  if(!sessions.length)return "未连接头显"
+  const roles=new Set(sessions.map(c=>characters[c.role]||"等待角色上报"))
+  return [...roles].join(" / ")
+}
+
+// Only the latest send can be completed by a playback acknowledgement.
+// Connections have independent turn counters, including after a Wi-Fi switch.
+export function updateTiming(latest, event){
+  if(event.type==="offline"||event.type==="character"){
+    return latest&&connectionKey(latest)===connectionKey(event)?null:latest
+  }
+  if(event.type!=="timing")return latest
+  if(event.playback!=null && event.turnId!=null){
+    if(!latest||connectionKey(latest)!==connectionKey(event)||latest.turnId!==event.turnId||
+      latest.playback!=null)return latest
+  }
+  return event
+}
+
+export function timingLabel(event){
+  if(event.playback==null)return "首包发出耗时"
+  if(event.audioSource!=="audio_track")return "旧版播放回报"
+  return event.asr==null?"文字回复首音估计":"语音回复首音估计"
 }
 
 export function offlineTasks(tasks, event) {
@@ -58,7 +106,7 @@ export function reduceCodexState(state, event) {
   }
 }
 
-export function connectionSummary({service, connected, peers = [], pairPendingCount = 0, pendingCount = 0}) {
+export function connectionSummary({service, connected, peers = [], clients = {}, codex, pairPendingCount = 0, pendingCount = 0}) {
   const type = service?.type || "stopped"
   const address = String(service?.address || "")
   const isLoopbackPreview = /^wss?:\/\/(?:127\.0\.0\.1|localhost|\[?::1\]?)(?::|\/|$)/i.test(address)
@@ -100,12 +148,18 @@ export function connectionSummary({service, connected, peers = [], pairPendingCo
       isLoopbackPreview:false,
     }
   }
-  return {
-    headline:"已连接头显",
-    detail:peers.join(" · "),
-    nextStep:"头显已连接，可直接语音对话或发起任务。",
-    isLoopbackPreview:false,
-  }
+  const modes=new Set(Object.values(clients).map(c=>c.mode==="unspecified"&&service.asr==="Gemini Live"?"voice":c.mode))
+  const detail=peers.join(" · ")
+  const summary=(headline,nextStep)=>({headline,detail,nextStep,isLoopbackPreview:false})
+  if(modes.size>1)return summary("多台头显 · 状态不同","在各头显控制台核对语音状态。")
+  if(modes.has("error"))return summary("已连接 · 语音不可用","请在头显点「重试语音」，无需重新配对。")
+  if(modes.has("pending"))return summary("已连接 · 语音准备中","正在连接语音服务，无需重新配对。")
+  if(modes.has("text")||service.asr==="仅文字")return summary("已连接 · 仅文字","可在头显打字。检查电脑端语音识别模型后重新连接。")
+  if(!modes.has("voice"))return summary("已连接头显","请在头显控制台核对语音状态。")
+  if(service.voice==="off")return summary("已连接 · 朗读已关闭","可用语音或文字提问。需要朗读时请在设置中选择语音引擎。")
+  if(codex?.checking)return summary("已连接头显","语音服务已就绪，正在检测 Codex。")
+  if(codex?.info?.available===false)return summary("已连接头显","语音服务已就绪。请在设置中重新检测 Codex CLI。")
+  return summary("已连接头显","语音服务已就绪。请在头显确认麦克风权限和静音状态。")
 }
 
 export function timingProgress({recordedCount,ackCount,pendingCount}){

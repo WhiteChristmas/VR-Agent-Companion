@@ -109,7 +109,7 @@ class ObservedSocket:
             event = json.loads(payload)
             if event.get("type") == "character":
                 self.character = event["id"]
-                publish(**event)
+                publish(type="character", id=self.character, connectionId=self.connection_id)
             if event.get("type") == "transcript":
                 event["character"] = self.character
             # The job observer covers Codex even when its headset disconnects.

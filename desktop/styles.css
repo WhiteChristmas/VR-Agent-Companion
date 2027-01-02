@@ -33,11 +33,15 @@ small,time,p{color:var(--muted);font-size:13px}
 .online,.done{color:#147e64;background:#e1f6ee}
 .pill.warn{color:#9a5a00;background:#fff4df}
 section{background:white;border:1px solid #e5e8f0;border-radius:20px;margin-bottom:18px;padding:18px 22px;box-shadow:0 3px 6px #29375b03}
-.hero{height:clamp(247px,38vh,362px);position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;padding-left:4%;background:radial-gradient(ellipse at 73% 100%,#c9befa,transparent 45%),linear-gradient(105deg,#f1f1ff,#e5e3ff 53%,#d7e7ff);border-color:#e2e0fb}
+.hero{min-height:clamp(247px,38vh,362px);position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;padding-left:4%;background:radial-gradient(ellipse at 73% 100%,#c9befa,transparent 45%),linear-gradient(105deg,#f1f1ff,#e5e3ff 53%,#d7e7ff);border-color:#e2e0fb}
 .hero:after{content:"";position:absolute;inset:0;z-index:-3;background:radial-gradient(#8082c436 1px,transparent 1.5px) 0 0/18px 18px;mask-image:linear-gradient(to right,transparent 25%,black)}
 .tag{justify-content:start;letter-spacing:1.25px;color:var(--accent)}
 p{line-height:1.65}
-.intro p{margin:7px 0 22px;color:#626782;font-size:14px}
+.intro{width:52%;min-width:0;overflow-wrap:anywhere}
+.intro h2{margin:10px 0 6px;font-size:clamp(25px,2.6vw,31px)}
+.intro p{margin:4px 0;color:#505672;font-size:14px;line-height:1.5}
+.intro .ip{max-width:100%;margin-top:12px;overflow-wrap:anywhere}
+.intro .ip+p{font-size:12px;margin:9px 0 0}
 .ip{background:#ffffffc9;color:#363855;font:bold 15px Consolas;padding:13px 17px;gap:12px;user-select:text}
 .ip svg{color:var(--accent);width:16px}
 .avatar{display:grid;place-items:center;cursor:pointer;position:relative;min-height:0}
