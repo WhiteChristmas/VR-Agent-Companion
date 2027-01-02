@@ -96,4 +96,4 @@ node --test tools/whale_acceptance.test.mjs tools/compare_whale_trials.test.mjs
 - 候选三轮峰值 RSS 连续严格升高、任一人工失败、包身份不符、跳过或失败的测试都阻止替换。检查 `fail` 与 `missing` 定位问题。
 - `hold` 或 `incomplete` 的退出码为 1，输入或工具错误为 2。`readyForReview` 的退出码为 0，只表示可以提交人工评审。仍需另行决定是否替换稳定版。需要恢复时，经授权使用同一份已核验 V19 包并复测基本交互。
 
-只共享去标识的汇总与复现步骤。本流程不修改任何地区的 Vibe Lab，国区 6.1.0 保留草稿状态。
+只共享去标识的汇总与复现步骤。本流程不修改任何地区的 Vibe Lab。国区 6.1.0 送审与模型试装分开，发布进度见[路线图](../ROADMAP.md)。

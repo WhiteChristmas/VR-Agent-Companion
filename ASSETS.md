@@ -4,21 +4,23 @@
 | --- | --- |
 | `whale.glb`、`dragon.glb` | 本仓库程序化生成的原版角色，复用动作和口型。可从源码重新生成。 |
 | `naiwa.glb`、`naiwa-gaga.wav` | [项目自制的静态奶蛙](https://github.com/WhiteChristmas/Space-Agent-Companion/blob/676ea0a/README.md)与合成口头禅。模型库仅收录模型。 |
-| `*-portrait.glb` | 两端本机加载的可选形象。保留 Git 忽略规则。不要提交这些工作副本或公开附带它们的安装包、构建目录和截图。大肥鱼单独整理的公开版本见下表。 |
+| `*-portrait.glb` | 两端本机加载的可选形象。保留 Git 忽略规则。不要提交这些工作副本或公开附带它们的安装包、构建目录和截图。单独整理的公开版本见下表。 |
 | 本地参考音频、模型权重、录音与语音样本 | 保存在被 Git 忽略的本地目录。仅使用有权使用的文件。 |
 
 <a id="model-library"></a>
 ## 公开模型库
 
-[Space Agent Companion Models](https://github.com/WhiteChristmas/Space-Agent-Companion-Models) 集中管理三个角色。[首批模型下载](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/tag/models-v56)与应用发布分开，下载模型不会改变客户端默认资源。每个版本分别标明来源、修改和适用条件。
+[Space Agent Companion Models](https://github.com/WhiteChristmas/Space-Agent-Companion-Models) 集中管理三个角色。[第一批](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/tag/models-v56)含大肥鱼、青绿龙娘与静态奶蛙。[第二批](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/tag/models-pack-02)含白龙娘和精修奶蛙，可[一次下载八个模型](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/download/models-pack-02/companion-models-02.zip)。模型与应用分别发布，下载模型不会改变客户端默认资源。
 
 | 角色 | 公开文件 | 使用范围与本机资源 |
 | --- | --- | --- |
 | [大肥鱼](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/tree/main/whale) | V55 着装动画 GLB、V56 试衣体 Blender 工程与静态 GLB | 基于 [ニケ（Nike）的 VRM](https://github.com/tegnike/deepseek-chan-vrm/blob/main/README.zh-CN.md#使用条款)。原作「溟月」为上善无形，女仆设计为 ZipZipPipe。Space Agent Companion 修改了造型、骨骼、权重和动作。公开改作沿用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans)，保留署名、链接和修改记录，限非商业使用。 |
-| [龙娘](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/tree/main/dragon) | 项目自制的青绿龙娘 `dragon.glb` | 白龙娘另按 [AI Girls 3D 使用说明](https://github.com/dora2114/ai-girls-3d/blob/main/NOTICE.md)署名并在本机非商业展示。独立模型再分发范围未确认。 |
-| [奶蛙](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/tree/main/naiwa) | 项目自制的静态奶蛙 `naiwa.glb` | gyz6666 的 [精修版](https://github.com/gyz6666/naiwa-static-model)及据此制作的六个动画版本仅在本机使用。[上游模型条款](https://github.com/gyz6666/naiwa-static-model/blob/main/LICENSE.md)限学习、练习和非商业使用，网页代码的 MIT 许可不适用于模型。 |
+| [龙娘](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/tree/main/dragon) | 青绿龙娘、白龙娘头显版与电脑版 | 白龙娘由 ZipZipPipe 设计，3D 改编来自 [AI Girls 3D](https://github.com/dora2114/ai-girls-3d/blob/main/NOTICE.md)。保留署名和原始 AIGC 标记，限非商业展示。 |
+| [奶蛙](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/tree/main/naiwa) | 静态奶蛙、精修动画六款 | 精修版基于 [gyz6666 的网格](https://github.com/gyz6666/naiwa-static-model)。[上游模型条款](https://github.com/gyz6666/naiwa-static-model/blob/main/LICENSE.md)限学习、练习和非商业使用。网页代码的 MIT 许可不适用于模型。 |
 
-发布时从已核对来源的版本导出副本，清除本机路径、无关参考和临时数据，随文件保留[署名与修改说明](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/blob/models-v56/CREDITS.md)、许可和 [SHA-256 校验值](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/blob/models-v56/SHA256SUMS.txt)。模型库只收录逐项核对过的模型及相应渲染图。工作母版、原始参考、音频、凭据、日志和应用构建产物仍保留在本机。大肥鱼的许可不扩展到其他角色或应用代码。
+第二批依据发布方确认的单独授权公开八个改作文件。上游通用条款没有向所有人授予再分发许可。后续重新打包或用于其他项目时应核实适用范围。大肥鱼的许可不扩展到其他角色或应用代码。
+
+发布时从已核对来源的版本导出副本，清除本机路径、无关参考和临时数据，随文件保留[署名与修改说明](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/blob/models-pack-02/CREDITS.md)、许可和校验值。下载后可核对[第一批 SHA-256](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/blob/models-v56/SHA256SUMS.txt)或[第二批 SHA-256](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/blob/models-pack-02/SHA256SUMS-02.txt)。工作母版、原始参考、音频、凭据、日志和应用构建产物仍保留在本机。
 
 ## 原版龙娘骨骼预览
 
@@ -51,7 +53,7 @@ powershell -ExecutionPolicy Bypass -File desktop/build.ps1 -OriginalDragon
 P3 在原有 66 个蒙皮网格之外加入一个独立的半透明接触阴影，共 67 个网格。两端都需重新导出后再执行检查。材质生成见 [vrm_surface.mjs](tools/vrm_surface.mjs)。使用 glTF 的可选方向性高光和织物光泽扩展。渲染器忽略扩展时仍有基础色、粗糙度、法线和顶点遮蔽。袜口和虹膜光泽按贴图区分。阴影位于角色局部坐标，不申请环境感知权限。
 
 无需私有模型即可执行 `node --test tools/vrm_surface.test.mjs`。完整双端验证使用 `node tools/check_portraits.mjs`，再分别运行下方的动作和物理检查。
-- GPT 白龙娘。设计来自 ZipZipPipe 的[《AI 娘化》](https://www.pixiv.net/artworks/148186519)与[原作视频](https://www.bilibili.com/video/BV1tE9XBbErS/?t=23)。按模型馆说明限署名、非商业展示，未确认独立模型再分发许可。
+- GPT 白龙娘。设计来自 ZipZipPipe 的[《AI 娘化》](https://www.pixiv.net/artworks/148186519)与[原作视频](https://www.bilibili.com/video/BV1tE9XBbErS/?t=23)。上游模型馆要求署名和非商业展示，本项目两个公开改作版本的说明见[模型库](#model-library)。
 - 3D 改编来自 [AI Girls 3D v1.0.0](https://github.com/dora2114/ai-girls-3d/releases/tag/v1.0.0)，由 Tripo 辅助生成。参见[上游署名与条件](https://github.com/dora2114/ai-girls-3d/blob/main/NOTICE.md)。本地处理做几何减面、法线和朝向调整，保留原贴图与生成器标记。大肥鱼结合用户提供的全身参考加入蒙皮与动作，改作沿用 CC BY-NC-SA 4.0。白龙娘依据用户提供的 GLB 添加骨骼、蒙皮、动作与头显遮蔽，沿用上游展示条件。无官方合作关系。
 
 ## 本地准备

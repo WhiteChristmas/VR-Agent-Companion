@@ -2,11 +2,17 @@
 
 这里记录用户可见变化及验证范围。未来计划见 [ROADMAP.md](ROADMAP.md)。
 
-## 2027-01-03 · 三角色模型库与国区草稿
+## 2027-01-03 · 精修奶蛙、白龙娘与国区送审
 
-- [Space Agent Companion Models](https://github.com/WhiteChristmas/Space-Agent-Companion-Models) 已提供[独立下载](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/tag/models-v56)。大肥鱼包含 V55 着装动画、V56 试衣体 Blender 工程与静态预览，龙娘为自制青绿动画版，奶蛙为自制静态版。两个仓库的 README 均加入实际模型渲染图。白龙娘、精修奶蛙及其动画版仍保留在本机，见[各角色使用范围](ASSETS.md#model-library)。
+- [第二批模型](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/tag/models-pack-02)提供[八款 GLB 整包](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/download/models-pack-02/companion-models-02.zip)和单独下载。白龙娘提供头显版与电脑版，精修奶蛙提供三种装扮各自的单角色版与迷你工作室版。两个仓库已更新模型渲染图、下载入口和[使用范围](ASSETS.md#model-library)。GitHub 上 11 个附件的大小和 SHA-256 均与本地一致。
+- 八个 GLB 均通过 glTF Validator 检查，零错误、零警告。清理了白龙娘头显版 13,096 个、电脑版 23,960 个零权重关节索引，保留原有有效蒙皮、贴图与全部动画。Three.js 对 336 条动画逐段检查首、中、末三个时刻，共 1,008 个采样点，骨骼矩阵与抽查顶点均为有限值。未验证所有中间帧或头显佩戴效果。
+- 国区 Vibe Lab 已受理 6.1.0（36），送审源码为 [ce29064](https://github.com/WhiteChristmas/Space-Agent-Companion/commit/ce29064a3efbbc4fed8d27ea037157c06a887f95)。回读显示审核中，线上仍为 6.0.0。送审内容未加入这批独立模型，国际区未变更。
+
+## 2027-01-03 · 首批模型与国区草稿
+
+- [Space Agent Companion Models](https://github.com/WhiteChristmas/Space-Agent-Companion-Models) 首批提供[独立下载](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/tag/models-v56)。大肥鱼包含 V55 着装动画、V56 试衣体 Blender 工程与静态预览，龙娘为自制青绿动画版，奶蛙为自制静态版。两个仓库的 README 均加入实际模型渲染图。
 - 四个 GLB 均通过 glTF Validator 2.0.0-dev.3.10 检查，零错误、零警告。V55 发布副本补齐切线并清理零权重索引，保留原动画和有效蒙皮数据。V56 公开工程重新打开后，六段动作的 18 个采样姿态与工作母版的细分身体顶点一致。八个发布附件的大小与 SHA-256 已在 GitHub 上复核。未替换应用资源，未做头显验收。
-- 国区 Vibe Lab 6.1.0 草稿仅更新介绍和版本说明。已从云端读回文案，核对图标、封面和详情图引用与原草稿一致。未提交审核，国区线上保持 6.0.0，国际区未变更。
+- 国区 Vibe Lab 6.1.0 草稿仅更新介绍和版本说明。已从云端读回文案，核对图标、封面和详情图引用与原草稿一致。后续送审记录见上文。
 
 ## 本地评审 · 大肥鱼 V56 素体
 

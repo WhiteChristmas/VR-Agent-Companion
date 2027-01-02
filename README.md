@@ -164,19 +164,21 @@ Reference measurements (RTX 5070 Laptop GPU, single local Chinese sentence; excl
 <a id="character-gallery"></a>
 ## Character Gallery & Spatial Experience
 
-[![From left to right, the static Naiwa model, Mingyue in her V55 outfit and the animated teal dragon](https://raw.githubusercontent.com/WhiteChristmas/Space-Agent-Companion-Models/models-v56/images/collection.png)](https://github.com/WhiteChristmas/Space-Agent-Companion-Models)
+[![From left to right, animated Naiwa in headphones, Mingyue in her V55 outfit and the white dragon](https://raw.githubusercontent.com/WhiteChristmas/Space-Agent-Companion-Models/models-pack-02/images/companions.png)](https://github.com/WhiteChristmas/Space-Agent-Companion-Models)
 
-[Browse the model library](https://github.com/WhiteChristmas/Space-Agent-Companion-Models) · [Download files and checksums](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/tag/models-v56) · [Credits and terms](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/blob/models-v56/CREDITS.md)
+[Browse the model library](https://github.com/WhiteChristmas/Space-Agent-Companion-Models) · [White dragon and Naiwa ZIP](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/download/models-pack-02/companion-models-02.zip) · [V55, V56 and originals](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/tag/models-v56) · [Credits and terms](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/blob/models-pack-02/CREDITS.md)
 
 | Character | Available models | Preview |
 | --- | --- | --- |
-| 奶蛙 · Naiwa | [Static GLB](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/download/models-v56/naiwa.glb) · default companion | [Three views and local animation setup](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/tree/main/naiwa) |
+| 奶蛙 · Naiwa | [Animated classic](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/download/models-pack-02/naiwa-animated.glb) · [Headphones](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/download/models-pack-02/naiwa-animated-2.glb) · [Static GLB](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/download/models-v56/naiwa.glb) | [All six animated variants](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/tree/main/naiwa) |
 | 大肥鱼 · Mingyue | [V55 animated GLB](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/download/models-v56/whale-v55-animated.glb) · [V56 Blender study](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/download/models-v56/whale-v56-fitting.blend) | [Outfit views and rig guide](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/tree/main/whale) |
-| 龙娘 · Dragon | [Animated teal dragon GLB](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/download/models-v56/dragon.glb) · 26 joints | [Three views and build instructions](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/tree/main/dragon) |
+| 龙娘 · Dragon | White dragon for [PICO](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/download/models-pack-02/dragon-portrait.glb) or [desktop](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/download/models-pack-02/dragon-desktop.glb) · [Teal dragon](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/download/models-v56/dragon.glb) | [Three views and build instructions](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/tree/main/dragon) |
 
 The gallery shows the downloadable models at different scales. The dressed whale in the center is V55. V56 is a separate fitting study for editing body proportions and foot motion. These downloads leave the app's bundled models unchanged.
 
-Mingyue was created by 上善无形, with maid design by ZipZipPipe and a [3D model by ニケ (Nike)](https://github.com/tegnike/deepseek-chan-vrm). Space Agent Companion adapted the mesh, materials, rig and animations under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). See [ASSETS.md](ASSETS.md) for each character's terms.
+Mingyue was created by 上善无形, with maid design by ZipZipPipe and a [3D model by ニケ (Nike)](https://github.com/tegnike/deepseek-chan-vrm). Space Agent Companion adapted the mesh, materials, rig and animations under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+The animated Naiwa variants build on [gyz6666's refined model](https://github.com/gyz6666/naiwa-static-model). The white dragon uses ZipZipPipe's design and [AI Girls 3D's Tripo model](https://github.com/dora2114/ai-girls-3d/blob/main/NOTICE.md). See [ASSETS.md](ASSETS.md#model-library) for each character's terms.
 
 ### Optional Naiwa looks
 
