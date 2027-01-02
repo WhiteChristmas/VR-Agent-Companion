@@ -38,7 +38,6 @@ internal fun Entity.asRigPlayer(): RigPlayer = object : RigPlayer {
         this@asRigPlayer.playAnimation(clip, config)
 }
 
-internal const val RIG = "naiwa-animated.glb"
 internal val CONTROL_CLIPS = setOf("jawLevel", "blinkLevel", "gazeLevel", "gazePitch", "decor")
 
 internal fun stateClip(act: Act, clips: Set<String>): String =

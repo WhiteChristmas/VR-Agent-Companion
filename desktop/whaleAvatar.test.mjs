@@ -1,6 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
+import {createHash} from "node:crypto"
 import {fileURLToPath} from "node:url"
 
 // The real loader, mixer, skeleton, morph targets, pointer handlers and draw
@@ -18,12 +19,10 @@ test("whale avatar plays two turns, taps, seated exit and wake on the local GLB"
   const source=readFileSync(new URL("./Avatar.jsx",import.meta.url),"utf8")
     .replace(/^import React.*$/m,"")
     .replace("new THREE.WebGLRenderer","new Renderer")
-    .replace("new GLTFLoader().load(modelFile,","new GLTFLoader().parse(binary,'',")
-    .replace("},undefined,()=>setError(true))","},reject)")
-    .replace("      draw(0)",`      resolve({draw,act,latest,onPet,headMeshes,previewVowels,
+    .replace("      draw(0)",`      inspect({draw,act,latest,onPet,headMeshes,previewVowels,
       state:()=>({clip:active?.getClip().name,exit:seatExit?.name,x:eyeX})})`)
   const code=buildSync({stdin:{
-    contents:source+'\nAvatar({pet:{state:"idle"},modelFile:"whale.glb"})',
+    contents:source+'\nAvatar({pet:{state:"idle"},modelFile:"whale.glb",onPreview:report})',
     resolveDir:fileURLToPath(new URL(".",import.meta.url)),loader:"jsx"
   },format:"iife",bundle:true,write:false}).outputFiles[0].text
   const events={}
@@ -32,9 +31,9 @@ test("whale avatar plays two turns, taps, seated exit and wake on the local GLB"
     getBoundingClientRect(){return {left:0,top:0,width:320,height:400}},
     appendChild(){},setPointerCapture(){}
   }
-  let refs=0
+  let refs=0,reads=0,hooks
   const host={
-    binary,document,self:{URL},devicePixelRatio:1,
+    inspect:value=>{hooks=value},document,self:{URL},devicePixelRatio:1,
     React:{createElement(){}},useState:v=>[v,()=>{}],useEffect:fn=>fn(),
     useRef:value=>({current:refs++===0?el:value}),
     Renderer:class {
@@ -44,14 +43,23 @@ test("whale avatar plays two turns, taps, seated exit and wake on the local GLB"
     requestAnimationFrame(){},ResizeObserver:class {observe(){}},
     createImageBitmap:async()=>({width:1,height:1}),
     fetch(url,...args){
+      if(url==="whale.glb"){
+        reads++
+        return Promise.resolve({ok:true,arrayBuffer:async()=>binary})
+      }
       assert.match(String(url),/^blob:/,"only embedded textures are supported")
       return fetch(url,...args)
     }
   }
   const app=await new Promise((resolve,reject)=>{
     // The program is compiled from tracked source. GLB data is passed as bytes.
-    new Function(...Object.keys(host),"resolve","reject",code)(...Object.values(host),resolve,reject)
+    new Function(...Object.keys(host),"report",code)(...Object.values(host),info=>{
+      if(info.phase==="failed")reject(Error("Failed to load trial GLB"))
+      if(info.phase==="ready")resolve({...hooks,info})
+    })
   })
+  assert.equal(reads,1)
+  assert.equal(app.info.sha256,createHash("sha256").update(bytes).digest("hex"))
   t.after(()=>{document.hidden=true;events.visibilitychange()})
   const {latest,onPet,headMeshes,previewVowels}=app
   const face=headMeshes.find(m=>previewVowels.every(v=>m.morphTargetDictionary[v]!=null))

@@ -13,6 +13,11 @@ import com.example.picospatialdemo.pa7f3c912.domain.model.VoiceBridgeEvent
 import com.example.picospatialdemo.pa7f3c912.platform.VoiceAudioEngine
 import com.example.picospatialdemo.pa7f3c912.ui.voice.Event
 import com.example.picospatialdemo.pa7f3c912.ui.voice.CompanionRole
+import com.example.picospatialdemo.pa7f3c912.ui.voice.AvatarAsset
+import com.example.picospatialdemo.pa7f3c912.ui.voice.Headwear
+import com.example.picospatialdemo.pa7f3c912.ui.voice.ModelPhase
+import com.example.picospatialdemo.pa7f3c912.ui.voice.Outfit
+import com.example.picospatialdemo.pa7f3c912.ui.voice.StageModel
 import com.example.picospatialdemo.pa7f3c912.ui.voice.LIFE_SIZE_HEIGHT_M
 import com.example.picospatialdemo.pa7f3c912.ui.voice.MAX_CHARACTER_HEIGHT_M
 import com.example.picospatialdemo.pa7f3c912.ui.voice.MIN_CHARACTER_HEIGHT_M
@@ -67,6 +72,24 @@ class VoiceViewModelTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun roleAndOutfitChangesDiscardOldStageDiagnostics() {
+        val classic = StageModel(AvatarAsset.CLASSIC, false, ModelPhase.READY)
+        val phone = Outfit(Headwear.PHONES)
+        viewModel.reportModel(CompanionRole.NAIWA, Outfit(), classic)
+        assertEquals(classic, viewModel.uiState.value.stageModel)
+        viewModel.onEvent(Event.ChangeOutfit(phone))
+        viewModel.reportModel(CompanionRole.NAIWA, Outfit(), classic)
+        assertNull(viewModel.uiState.value.stageModel)
+        val newModel = classic.copy(asset = AvatarAsset.PHONES)
+        viewModel.reportModel(CompanionRole.NAIWA, phone, newModel)
+        viewModel.onEvent(Event.ChangeOutfit(phone))
+        assertEquals(newModel, viewModel.uiState.value.stageModel)
+        viewModel.onEvent(Event.ChangeRole(CompanionRole.DRAGON))
+        viewModel.reportModel(CompanionRole.NAIWA, phone, newModel)
+        assertNull(viewModel.uiState.value.stageModel)
     }
 
     @Test

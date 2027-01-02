@@ -117,3 +117,26 @@ export function timingProgress({recordedCount,ackCount,pendingCount}){
   if(pendingCount>0)parts.push(`等待回执 ${pendingCount} 句，建议稍后再导出或关闭。`)
   return parts.join(" · ")
 }
+
+export const characters={naiwa:"奶蛙",whale:"DeepSeek 大肥鱼",dragon:"GPT 龙娘"}
+
+export function timingRoleNotice({enabled,roleId,skipReason}){
+  if(roleId===undefined||(!enabled&&!roleId))return ""
+  const role=Object.hasOwn(characters,roleId)?characters[roleId]:null
+  const lock=role?"本轮已锁定「"+role+"」。":roleId?"本轮角色未知。":"首句有效语音将锁定本轮角色。"
+  if(skipReason==="role"&&!role)return lock+"无法识别这次的角色，本句标记保留。请在头显上检查角色后重试。"
+  if(skipReason==="role")return lock+"其他角色的语音未计入，本句标记保留。切回原角色可继续。要改测其他角色，请先导出再重置本轮。"
+  if(skipReason==="text")return lock+"文字输入不占用语音名额，本句标记保留。请用头显说出本句。"
+  return role?lock+"换角色测量前，请先导出再重置本轮。":lock
+}
+
+export function timingExportRisk({eventCount,lastExportEventCount,lastExportPath,pendingCount}){
+  let risk=""
+  if(eventCount>0){
+    if(!lastExportPath)risk="本轮还有未导出的计时记录。"
+    else if(lastExportEventCount==null)risk="无法确认全部记录都已导出。"
+    else if(lastExportEventCount!==eventCount)risk="上次导出后又有新记录，请重新导出。"
+  }
+  if(pendingCount>0)risk+="仍有 "+pendingCount+" 句等待播放回执。"
+  return risk
+}

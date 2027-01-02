@@ -4,6 +4,28 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+// Snapshot the source at build time. A private comparison build may live inside a
+// different checkout, so never walk up from a source copy looking for .git.
+val hasRepository = rootProject.file(".git").exists()
+fun sourceGit(vararg args: String): String? = runCatching {
+    val output = providers.exec {
+        workingDir(rootProject.projectDir)
+        commandLine("git", *args)
+        isIgnoreExitValue = true
+    }
+    if (output.result.get().exitValue == 0) output.standardOutput.asText.get().trim() else null
+}.getOrNull()
+
+val sourceRevision = (if (hasRepository) sourceGit("rev-parse", "--verify", "HEAD")
+    else providers.environmentVariable("SAC_BUILD_REVISION").orNull)
+    ?.takeIf { it.matches(Regex("[a-fA-F0-9]{12}([a-fA-F0-9]{28})?")) }
+    ?.lowercase()?.take(12) ?: "unknown"
+val sourceTree = when {
+    sourceRevision == "unknown" -> "unknown"
+    hasRepository -> sourceGit("status", "--porcelain")?.let { if (it.isEmpty()) "clean" else "dirty" }
+    else -> providers.environmentVariable("SAC_BUILD_TREE").orNull?.takeIf { it in setOf("clean", "dirty") }
+} ?: "unknown"
+
 android {
     namespace = "com.example.picospatialdemo.pa7f3c912"
     compileSdk = 35
@@ -14,6 +36,8 @@ android {
         targetSdk = 35
         versionCode = 36
         versionName = "6.1.0"
+        buildConfigField("String", "SOURCE_REVISION", "\"$sourceRevision\"")
+        buildConfigField("String", "SOURCE_TREE", "\"$sourceTree\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters.add("arm64-v8a") }

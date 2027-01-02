@@ -42,6 +42,7 @@ import com.example.picospatialdemo.pa7f3c912.ui.voice.components.Glyph
 import com.example.picospatialdemo.pa7f3c912.ui.voice.components.TranscriptPanel
 import com.example.picospatialdemo.pa7f3c912.ui.voice.components.VoiceIcon
 import com.example.picospatialdemo.pa7f3c912.ui.voice.components.WorkspaceBar
+import com.example.picospatialdemo.pa7f3c912.ui.voice.components.VersionDialog
 import com.example.picospatialdemo.pa7f3c912.ui.voice.components.ConsolePanel
 import com.example.picospatialdemo.pa7f3c912.ui.voice.components.MotionPanel
 import com.example.picospatialdemo.pa7f3c912.ui.voice.components.SpacePanel
@@ -62,6 +63,8 @@ fun VoicePanelScreen(
     val preferences = remember(context) { context.getSharedPreferences("voice", Context.MODE_PRIVATE) }
     var tab by rememberSaveable { mutableStateOf(0) }
     var consoleId by rememberSaveable { mutableStateOf("") }
+    var showVersion by rememberSaveable { mutableStateOf(false) }
+    if (showVersion) VersionDialog(state) { showVersion = false }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         viewModel.onEvent(Event.MicPermissionUpdated(it))
@@ -147,9 +150,9 @@ fun VoicePanelScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             VoiceIcon(Glyph.Wave, tint = colors.interaction, size = 20.dp)
-            Column {
+            Column(Modifier.clickable(onClickLabel = "查看版本与模型") { showVersion = true }) {
                 Text(stringResource(R.string.console_title), style = PicoTheme.typography.titleMedium)
-                Text("PICO · v${BuildConfig.VERSION_NAME}", style = PicoTheme.typography.labelSmall, color = colors.labelSecondary)
+                Text("PICO · v${BuildConfig.VERSION_NAME} · 诊断 ›", style = PicoTheme.typography.labelSmall, color = colors.interaction)
             }
             Box(Modifier.size(8.dp).background(statusColor, CircleShape))
             Text(status, style = PicoTheme.typography.labelMedium, color = colors.labelPrimary)

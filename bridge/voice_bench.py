@@ -35,6 +35,7 @@ BENCHMARK_SENTENCES: tuple[str, ...] = (
 
 
 MODES = ("cold", "warm", "barge_in")
+ROLE_NAMES = {"naiwa": "奶蛙", "whale": "大肥鱼", "dragon": "GPT 龙娘"}
 STAGES = ("endpoint_ms", "asr_ms", "first_sentence_ms", "synthesis_ms", "send_ms", "playback_ms")
 
 
@@ -148,6 +149,7 @@ def device_report(events) -> dict[str, Any]:
     pending = {}
     seen = set()
     closed = set()
+    role = None
     for event in events:
         kind = event["type"]
         connection = event["connectionId"]
@@ -165,6 +167,13 @@ def device_report(events) -> dict[str, Any]:
             raise ValueError("Invalid turn ID")
         key = (connection, turn)
         if kind == "sample":
+            # Older files have no role tags. One run must be entirely tagged or entirely legacy.
+            current = event.get("roleId")
+            if "roleId" in event and (not isinstance(current, str) or current not in ROLE_NAMES):
+                raise ValueError("Invalid benchmark character")
+            if seen and role != current:
+                raise ValueError("Separate voice measurements by character")
+            role = current
             mode, number = event["mode"], event["sentence"]
             slot = (mode, number)
             if mode not in MODES or type(number) is not int or not 1 <= number <= len(BENCHMARK_SENTENCES):
@@ -188,6 +197,7 @@ def device_report(events) -> dict[str, Any]:
             raise ValueError("Expected sample, timing or offline")
     report = summarize_benchmark(list(slots.values()))
     report["source"] = "audio_track"
+    report["roleId"] = role
     for mode in MODES:
         report[mode]["missing_sentences"] = [
             n for n in range(1, len(BENCHMARK_SENTENCES) + 1) if (mode, n) not in slots

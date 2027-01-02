@@ -49,6 +49,10 @@ import androidx.compose.ui.unit.dp
 import com.example.picospatialdemo.pa7f3c912.domain.model.ConnectionPhase
 import com.example.picospatialdemo.pa7f3c912.domain.model.PetMood
 import com.example.picospatialdemo.pa7f3c912.ui.voice.StageDimensions
+import com.example.picospatialdemo.pa7f3c912.ui.voice.AvatarAsset
+import com.example.picospatialdemo.pa7f3c912.ui.voice.ModelPhase
+import com.example.picospatialdemo.pa7f3c912.ui.voice.StageModel
+import com.example.picospatialdemo.pa7f3c912.ui.voice.selectStageModel
 import com.example.picospatialdemo.pa7f3c912.ui.voice.VoiceUiState
 import com.example.picospatialdemo.pa7f3c912.ui.voice.resolveStageDimensions
 import kotlin.math.roundToInt
@@ -98,6 +102,7 @@ fun MascotStage(
     speechLevel: () -> Float,
     vowel: () -> Vowel,
     onMotion: (Set<String>) -> Unit,
+    onModel: (StageModel?) -> Unit,
     onStopPreview: () -> Unit,
     onViewpoint: (String) -> Unit,
     onReact: (PetMove) -> Unit,
@@ -120,17 +125,11 @@ fun MascotStage(
     }
     val assets = LocalContext.current.assets
     val files = remember(assets) { assets.list("").orEmpty().toSet() }
-    val variant = if (state.role.id != "naiwa") "${state.role.id}.glb" else "naiwa-animated-${state.outfit.frame.toInt()}.glb"
-    val portrait = "${state.role.id}-portrait.glb"
-    var portraitFailed by remember(portrait) { mutableStateOf(false) }
-    var rigFailed by remember(variant) { mutableStateOf(false) }
-    val avatar = when {
-        !portraitFailed && portrait in files -> portrait
-        !rigFailed && variant in files -> variant
-        !rigFailed && RIG in files -> RIG
-        "naiwa-refined.glb" in files -> "naiwa-refined.glb"
-        else -> "naiwa.glb"
+    var failed by remember(state.role, state.outfit) { mutableStateOf(emptySet<AvatarAsset>()) }
+    val selection = remember(files, state.role, state.outfit, failed) {
+        selectStageModel(state.role, state.outfit, files, failed)
     }
+    val avatar = selection.asset.file
     val online = state.voiceActive
     val clips = remember(files, state.role) { if (state.role.id != "naiwa") emptyList() else listOf("naiwa-gaga.wav", "nailong-laugh.mp3").filter { it in files } }
     val responses = remember(state.role) { state.role.tapResponses() }
@@ -196,12 +195,13 @@ fun MascotStage(
             dims = dims,
             dpPerMeter = dpPerMeter,
             onMotion = onMotion,
+            selection = selection,
+            onModel = onModel,
             onRigError = {
                 onMotion(emptySet())
-                if (avatar == portrait) portraitFailed = true else rigFailed = true
+                failed = failed + selection.asset
             },
             onReact = onReact,
-            avatar = avatar,
             canPerform = canPerform || state.preview != null,
             onStopPreview = onStopPreview,
             speechLevel = speechLevel,
@@ -225,9 +225,9 @@ fun MascotStage(
                 // Keep the same model height while clearing the whale's animated fringe.
                 .padding(
                     top = if (avatar == "whale-portrait.glb") 24.dp else 0.dp,
-                    bottom = when (avatar) {
-                        "whale-portrait.glb" -> 32.dp
-                        portrait -> 56.dp
+                    bottom = when {
+                        avatar == "whale-portrait.glb" -> 32.dp
+                        isPortraitAvatar -> 56.dp
                         else -> 0.dp
                     },
                 ),
@@ -503,13 +503,15 @@ private fun MascotModelViewport(
     onMotion: (Set<String>) -> Unit,
     onRigError: () -> Unit,
     onReact: (PetMove) -> Unit,
-    avatar: String,
+    selection: StageModel,
+    onModel: (StageModel?) -> Unit,
     canPerform: Boolean,
     onStopPreview: () -> Unit,
     clip: String?,
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val avatar = selection.asset.file
     val isPortrait = avatar.endsWith("-portrait.glb")
     var portraitAnimated by remember(avatar) { mutableStateOf(false) }
     val isRig = portraitAnimated || avatar.startsWith("naiwa-animated") || avatar in setOf("whale.glb", "dragon.glb")
@@ -543,6 +545,24 @@ private fun MascotModelViewport(
     var loadedRig by remember(avatar) { mutableStateOf<LoadedEntityRig?>(null) }
     var loadError by remember(avatar) { mutableStateOf<String?>(null) }
     var loading by remember(avatar) { mutableStateOf(true) }
+
+    // Observe the actual stage, including fallback and disposal. The filename alone does
+    // not prove that SpatialView finished loading and adopted the model.
+    DisposableEffect(state.role, state.outfit) {
+        onDispose { onModel(null) }
+    }
+    LaunchedEffect(state.role, state.outfit, selection, loadedRig != null, loadError != null) {
+        when {
+            loadError != null -> onModel(selection.copy(phase = ModelPhase.FAILED))
+            loadedRig == null -> onModel(selection)
+            else -> {
+                val info = if (whale) withContext(Dispatchers.IO) {
+                    readWhaleInfo(portraitAssets, avatar)
+                } else null
+                onModel(selection.copy(phase = ModelPhase.READY, whale = info))
+            }
+        }
+    }
 
     val currentAct = rememberUpdatedState(act)
     var playingClip by remember(avatar) { mutableStateOf<String?>(null) }
@@ -978,11 +998,11 @@ private fun MascotModelViewport(
                         throw cancel
                     } catch (failure: Exception) {
                         if (!alive) return@SpatialView
-                        if (isRig || isPortrait) {
+                        if (selection.asset != AvatarAsset.BASIC) {
                             android.util.Log.w("NaiwaRig", "Load failed: ${failure.message}", failure)
                             onRigError()
                         } else {
-                            loadError = failure.message ?: failure.javaClass.simpleName
+                            loadError = "请检查应用资源"
                         }
                     } finally {
                         if (!adopted) {

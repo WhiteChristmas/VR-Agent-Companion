@@ -23,6 +23,7 @@ data class VoiceUiState(
     val visionModel: String = "",
     val viewpoint: String = "正面",
     val role: CompanionRole = CompanionRole.NAIWA,
+    val stageModel: StageModel? = null,
     val serverAddress: String = DEFAULT_BRIDGE_ADDRESS,
     val isPaired: Boolean = false,
     val pairingCode: String = "",

@@ -46,6 +46,32 @@ class DesktopTest(unittest.IsolatedAsyncioTestCase):
             [("c1", 1, 1, None), ("c2", 2, 2, None), ("c2", 2, None, 55), ("c1", 1, None, 44)],
         )
 
+    def test_timing_export_keeps_voice_label_through_typing_and_role_switch(self):
+        ws = self.desktop.observe(SimpleNamespace(remote_address=("127.0.0.1", 1)))
+        ws.character = "whale"
+        exp = self.desktop.timing_exporter
+        exp.start()
+        exp.arm_sentence(1)
+        ws.timing(None, 20, 30, turn_id=1)
+        self.assertEqual(exp.events(), [])
+        self.assertEqual(self.publish.call_args_list[-2].kwargs["state"]["skipReason"], "text")
+        ws.timing(10, 20, 30, turn_id=2)
+        self.assertEqual(exp.status()["roleId"], "whale")
+        self.assertEqual(exp.events()[0]["roleId"], "whale")
+        exp.arm_sentence(2)
+        ws.character = "dragon"
+        ws.timing(10, 20, 30, turn_id=3)
+        self.assertEqual(exp.status()["skipReason"], "role")
+        self.assertEqual(exp.status()["armed"]["sentence"], 2)
+        ws.timing(10, 20, 30, turn_id=2, playback=44)
+        self.assertEqual(exp.status()["ackCount"], 1)
+        ws.character = "whale"
+        ws.timing(10, 20, 30, turn_id=4)
+        self.assertIsNone(exp.status()["skipReason"])
+        self.assertEqual([e["turnId"] for e in exp.events()], [2, 2, 4])
+        self.assertEqual(exp.stop()["roleId"], "whale")
+        self.assertIsNone(exp.reset()["roleId"])
+
     def test_timing_export_write_error_keeps_recording_for_retry(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.runtime.workspace = Path(tmp)
@@ -72,7 +98,9 @@ class DesktopTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([], self.memory.facts())
 
     def test_runtime_override_does_not_enable_unconfigured_cloud(self):
-        with patch.dict(os.environ):
+        # Do not rebuild the process environment. Windows drops empty entries
+        # (including Git configuration values) on a clear/update round trip.
+        with patch.object(os, "environ", os.environ.copy()):
             self.desktop.command(dict(type="tune", voice="gemini", model="test", preset="test"))
             self.assertEqual("windows", self.runtime.speaker.provider)
             self.assertEqual("test", self.runtime.brain.model)

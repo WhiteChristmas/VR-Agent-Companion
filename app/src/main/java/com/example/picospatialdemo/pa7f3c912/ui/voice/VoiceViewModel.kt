@@ -32,6 +32,12 @@ class VoiceViewModel(
     )
     val uiState: StateFlow<VoiceUiState> = _uiState.asStateFlow()
 
+    fun reportModel(role: CompanionRole, outfit: Outfit, model: StageModel?) {
+        _uiState.update { state ->
+            if (state.role != role || state.outfit != outfit) state else state.copy(stageModel = model)
+        }
+    }
+
     fun reportMotion(roleId: String, clips: Set<String>) {
         if (_uiState.value.role.id != roleId) return
         repository.reportMotion(roleId, clips)
@@ -122,11 +128,13 @@ class VoiceViewModel(
                 feelingExpiry?.cancel()
                 repository.changeRole(event.role.id)
                 _uiState.update {
-                    it.copy(role = event.role, action = null, feeling = Feeling.CALM,
+                    it.copy(role = event.role, stageModel = null, action = null, feeling = Feeling.CALM,
                         idleStyle = if (event.role == CompanionRole.WHALE) IdleStyle.PLAYFUL else IdleStyle.NORMAL)
                 }
             }
-            is Event.ChangeOutfit -> _uiState.update { it.copy(outfit = event.outfit) }
+            is Event.ChangeOutfit -> _uiState.update {
+                if (it.outfit == event.outfit) it else it.copy(outfit = event.outfit, stageModel = null)
+            }
             is Event.BreakReminders -> {
                 if (!event.enabled && _uiState.value.preview?.isBreak == true) stopMoves()
                 _uiState.update { it.copy(breakReminders = event.enabled) }

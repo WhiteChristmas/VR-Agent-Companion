@@ -1,5 +1,6 @@
 # Gradle files
 .gradle/
+.kotlin/
 desktop/node_modules/
 build/
 

@@ -80,7 +80,9 @@ class ObservedSocket:
             extra["turnId"] = turn_id
         if self.on_timing is not None and turn_id is not None:
             if playback is None:
-                self.on_timing("start", self.connection_id, turn_id, {})
+                self.on_timing("start", self.connection_id, turn_id, {
+                    "role_id": self.character, "spoken": asr is not None,
+                })
             else:
                 self.on_timing("timing", self.connection_id, turn_id, {
                     "endpoint": endpoint,
@@ -250,7 +252,9 @@ class Desktop:
 
     def _handle_timing_event(self, kind, connection_id, turn_id, payload):
         if kind == "start":
-            changed = self.timing_exporter.on_turn_started(connection_id, turn_id)
+            previous = self.timing_exporter.skip_reason
+            changed = self.timing_exporter.on_turn_started(connection_id, turn_id, **payload)
+            changed = changed or self.timing_exporter.skip_reason != previous
         else:
             changed = self.timing_exporter.record_timing(connection_id, turn_id, **payload)
         if changed:
@@ -393,7 +397,8 @@ class Desktop:
                     state = self.timing_exporter.reset()
                 else:
                     workspace = getattr(self.runtime, "workspace", None) or DEFAULT_WORKSPACE
-                    out_file = Path(workspace) / "build" / "acceptance" / f"voice-timing-{self.timing_exporter.mode}.jsonl"
+                    role = self.timing_exporter.role_id or "empty"
+                    out_file = Path(workspace) / "build" / "acceptance" / f"voice-timing-{role}-{self.timing_exporter.mode}.jsonl"
                     self.timing_exporter.export_jsonl(out_file)
                     state = self.timing_exporter.status()
                 publish(type="timing_export_state", state=state)

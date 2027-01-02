@@ -1,11 +1,11 @@
-import {version} from "./package.json"
 import React,{useEffect,useRef,useState} from "react"
 import {createRoot} from "react-dom/client"
 import {LayoutGrid,MessageCircle,Layers,Brain,Settings,Glasses,Box,ArrowUpRight,AudioLines,Terminal,Mic,Power,Check,Clock3,ChevronRight,PictureInPicture2,Minus,Plus,Trash2,Radio,Copy,Wifi,ChevronLeft,AlertCircle,LoaderCircle,Sparkles} from "lucide-react"
 import {Avatar} from "./Avatar"
 import {Console} from "./Console"
 import {record,labels,isActiveStatus,taskActionHint} from "./cli.mjs"
-import {connectionKey,updateClients,offlineTasks,approvalQueue,pairQueue,matchesMemoryContext,reduceCodexState,connectionSummary,timingProgress} from "./connections.mjs"
+import {diagnosticLines,previewLine} from "./diagnostics.mjs"
+import {connectionKey,updateClients,offlineTasks,approvalQueue,pairQueue,matchesMemoryContext,reduceCodexState,connectionSummary,timingProgress,characters,timingRoleNotice,timingExportRisk} from "./connections.mjs"
 import "./styles.css"
 
 // Keep the Windows process pipe independent of the user's console code page.
@@ -14,6 +14,35 @@ const send=(type,params={})=>window.chrome.webview.postMessage(JSON.stringify({t
 const pages=[["概览",LayoutGrid],["对话",MessageCircle],["任务",Layers],["记忆",Brain],["角色",Box],["设置",Settings],["Codex CLI",Terminal]]
 const status={starting:"正在启动",stopped:"服务已停止",listening:"服务运行中"}
 const voices={windows:"Windows",qwen:"Qwen3-TTS",cosy:"CosyVoice 3",gemini:"Gemini",off:"关闭"}
+const build=SAC_BUILD_INFO
+function VersionDiagnostics({preview}){
+  const [result,setResult]=useState("")
+  const lines=diagnosticLines(build,preview)
+  useEffect(()=>{
+    if(!result)return
+    const timer=setTimeout(()=>setResult(""),2400)
+    return ()=>clearTimeout(timer)
+  },[result])
+  async function copy(){
+    try{await navigator.clipboard.writeText(lines.join("\n"));setResult("已复制")}
+    catch{setResult("请手动复制下方两行")}
+  }
+  return <section>
+    <h3>版本诊断<button onClick={copy} aria-live="polite"><Copy/>{result||"复制诊断"}</button></h3>
+    <pre>{lines.join("\n")}</pre>
+  </section>
+}
+function TimingReset({online,state}){
+  const [review,setReview]=useState(null)
+  // A late playback receipt or a successful export invalidates the old confirmation.
+  if(!online||review!==state)return <button type="button" disabled={!online||!state.eventCount} onClick={()=>setReview(state)}>重置本轮</button>
+  const risk=timingExportRisk(state)
+  return <div className="timing-reset">
+    <p role="alert">{risk}重置会清空本轮计时和标记，已导出的文件会保留。</p>
+    <button onClick={()=>setReview(null)}>保留本轮</button>
+    <button onClick={()=>{setReview(null);send("timing_export_reset")}}>{risk?"确认放弃并重置":"确认重置"}</button>
+  </div>
+}
 function VoiceStudio({service,preview,update}){
   const [voice,setVoice]=useState(service.voice)
   const gpu=voice==="qwen"||voice==="cosy"
@@ -91,7 +120,6 @@ function CredentialsPanel({online,credentials,status,onClearStatus}){
   </section>
 }
 const names={run_codex_task:"Codex 任务",run_dev_command:"电脑命令",local_time:"查询时间",read_workspace_file:"读取文件",list_workspace_files:"查看目录",open_on_pc:"打开应用"}
-const characters={naiwa:"奶蛙",whale:"DeepSeek 大肥鱼",dragon:"GPT 龙娘"}
 function PairApproval({request,count}){
   const [reviewed,review]=useState(false)
   const [sent,lock]=useState(false)
@@ -152,6 +180,9 @@ function App(){
   const [credentials,setCredentials]=useState(null)
   const [credStatus,setCredStatus]=useState("")
   const [timingExport,setTimingExport]=useState({enabled:false,mode:"warm",nextSentence:1,armed:null,recordedCount:0,eventCount:0,counts:{cold:0,warm:0,barge_in:0},lastExportPath:null})
+  const timingNotice=timingRoleNotice(timingExport)
+  const timingRisk=timingExportRisk(timingExport)
+  const timingUpdated=timingExport.lastExportEventCount!=null&&timingExport.eventCount>timingExport.lastExportEventCount
   const [toolPolicy,setToolPolicy]=useState("workspace")
   function changeToolPolicy(mode){
     if(!online||mode===toolPolicy)return
@@ -160,10 +191,16 @@ function App(){
   }
   const [timingMode,setTimingMode]=useState("warm")
   const [timingSentence,setTimingSentence]=useState(1)
+  function toggleTiming(e){
+    if(e.target.checked)send("timing_export_start",{mode:timingMode,sentence:Number(timingSentence)||1})
+    else if(!timingExport.pendingCount||confirm("仍有播放回执等待接收，关闭后将无法补录。确定关闭吗？"))send("timing_export_stop")
+  }
   const [pending,setPending]=useState([])
   const [previewRole,choosePreview]=useState(()=>Object.hasOwn(characters,localStorage.getItem("role"))?localStorage.getItem("role"):"naiwa")
   const [headsetRole,setHeadsetRole]=useState(null)
-  const [portrait,setPortrait]=useState(false)
+  const [modelPreview,setModelPreview]=useState(null)
+  const modelFile=previewRole==="naiwa"?"avatar.glb":previewRole+".glb"
+  const currentModel=modelPreview?.file===modelFile?modelPreview:{file:modelFile,phase:"loading"}
   const title=characters[previewRole]
   function selectRole(id){choosePreview(id);localStorage.setItem("role",id)}
   const [latency,measure]=useState(null)
@@ -267,10 +304,13 @@ function App(){
       sendMemory("facts")
     }
   },[page,service,chat,memoryRole,memoryDevice])
-  const avatar=<Avatar key={previewRole} onPortrait={setPortrait} modelFile={previewRole==="naiwa"?"avatar.glb":previewRole+".glb"} pet={pet}/>
+  const avatar=<Avatar key={previewRole} onPreview={setModelPreview} modelFile={modelFile} pet={pet}/>
   const conn=connectionSummary({service,connected,peers,pairPendingCount:pairPending.length,pendingCount:pending.length})
   const button=<button className="primary" disabled={service.type==="starting"} onClick={()=>{
-    if(!online||(!connected&&!running)||confirm("停止服务会断开头显并中断任务，确定继续吗？"))send(online?"stop":"start")
+    if(!online)return send("start")
+    const warning=timingRisk?timingRisk+"停止服务后未保存的计时将丢失。\n":""
+    if((connected||running||warning)&&!confirm(warning+"停止服务会断开头显并中断任务，确定继续吗？"))return
+    send("stop")
   }}><Power/>{online?"停止服务":"启动服务"}</button>
   const systems=[["语音识别",Mic,service.asr],["语音合成",AudioLines,service.voice],["语言模型",Brain,service.model],["电脑工具",Terminal,online?(codexState.checking?"正在检测 Codex…":codexInfo?.available?(codexInfo.version?"Codex "+codexInfo.version:"Codex CLI"):"未找到可用 Codex"):""]]
   function task(t,detail){
@@ -298,7 +338,7 @@ function App(){
     {pairPending.length?<button className="caption" onClick={()=>send("mini")}>有新设备等待配对</button>:pending.length?<button className="caption" onClick={()=>send("mini")}>有电脑操作待确认</button>:live?<button className="caption" onClick={()=>{openCli(live.id);send("mini")}}>Codex · {live.stage||"执行中"}</button>:<b>{title} · {connected?"已连接":status[service.type]}</b>}</div>
   return <><aside><div className="brand"><img src="companion.png" alt=""/><div>Space Agent<small>Companion</small></div></div>
    {[0,1,2,6,3,4,5].map(i=>{const [name,Icon]=pages[i];return <button key={i} className={page===i?"selected":""} onClick={()=>i===6?openCli(live?.id||jobs[0]?.id):go(i)}><Icon/>{name}{i===2&&running>0&&<small>{running}</small>}{i===6&&live&&<Radio/>}</button>})}
-   <div className="bottom"><button onClick={()=>send("mini")}><PictureInPicture2/>迷你窗口</button><small>Windows · v{version}</small></div></aside>
+   <div className="bottom"><button onClick={()=>send("mini")}><PictureInPicture2/>迷你窗口</button><small>Windows · v{build.version}</small></div></aside>
    <main><header><h1>{pages[page][0]}</h1><span className={"pill "+(online?"online":"")}><span/>{status[service.type]}</span>
     {online&&toolPolicy==="full"&&<span className="pill warn"><span/>权限：完全放开</span>}
     <button onClick={()=>send("hide")} title="隐藏到系统托盘"><Minus/>收起到托盘</button></header>
@@ -372,12 +412,14 @@ function App(){
       <p>电脑本地预览：{characters[previewRole]} · 头显当前对话角色：{connected?(characters[headsetRole]||"奶蛙（默认）"):"未连接头显"}。切换此处仅预览电脑模型，不会改变头显的对话角色、音色或记忆。</p>
       {avatar}
       {previewRole==="whale" && <p>设定：蓝发鲸鱼娘 · 推理硬核、爱白米饭、嘴硬不认大肥鱼。试试对她说「大肥鱼」「事已至此」「摸鱼」。</p>}
-      <p>{portrait==="static"?"当前模型为静态展示，对话中仍保留聆听、思考、回复状态与字幕。":"动作随对话自动变化，无需手动选择。"}</p>
-      {portrait && previewRole!=="naiwa" && <p>{previewRole==="whale"?"鲸鱼娘原型 上善无形 · ":""}设计 ZipZipPipe · 3D 改编 AI Girls 3D{portrait==="animated"?" · 自动动作":" · 静态展示"}</p>}
+      <p role="status">{previewLine(build,currentModel)}</p>
+      {currentModel.phase==="ready"&&<p>{currentModel.stationary?"静态展示时仍保留聆听、思考、回复状态与字幕。":"动作随对话自动变化，无需手动选择。"}</p>}
+      {currentModel.portrait && previewRole!=="naiwa" && <p>{previewRole==="whale"?"鲸鱼娘原型 上善无形 · ":""}设计 ZipZipPipe · 3D {currentModel.vrm?"ニケ（Nike）":"改编 AI Girls 3D"}</p>}
     </section>}
     {page===5&&<><section><h3>电脑服务{button}</h3><p>{service.address||status[service.type]} · 仅在可信专用网络中使用，连接方可操作电脑。</p>
      <label><input type="checkbox" checked={auto} onChange={e=>send("autorun",{enabled:e.target.checked})}/>登录 Windows 后自动在托盘启动</label>
      <p>关闭窗口后服务继续运行。要完全退出，请右键点击系统托盘图标。</p></section>
+     <VersionDiagnostics preview={modelPreview}/>
      <section><h3>已配对设备 <small>{devices.length} 台</small></h3>
       <p>未配对头显无法读取记忆、照片、任务或控制电脑。{service.tls?`当前使用 TLS 加密传输（指纹 ${service.fingerprint}）。`:"当前未启用 TLS 加密。"}凭据通过 Windows 系统安全存储（DPAPI）保存。</p>
       {!devices.length?<p>{online?"暂无已配对设备。在头显发起连接时，上方会弹出配对确认卡片。":"启动服务后可查看和管理已配对设备。"}</p>:
@@ -429,9 +471,10 @@ function App(){
       {proactive.snoozedUntil>Date.now()/1000&&<p>已暂停提醒至 {new Date(proactive.snoozedUntil*1000).toLocaleTimeString("zh-CN",{hour12:false})}。</p>}
      </section>
      <section><h3>08c 语音计时导出 <small>{timingExport.enabled?"已开启":"已关闭"}</small></h3>
+      {online&&timingNotice&&<p role="status">{timingNotice}</p>}
       {online&&timingExport.recordedCount>0&&<p role="status">{timingProgress(timingExport)}</p>}
-      <label><input type="checkbox" disabled={!online} checked={!!timingExport.enabled} onChange={e=>send(e.target.checked?"timing_export_start":"timing_export_stop",{mode:timingMode,sentence:Number(timingSentence)||1})}/>启用本地计时导出（08c）</label>
-      <div className="prefs">
+      <label><input type="checkbox" disabled={!online} checked={!!timingExport.enabled} onChange={toggleTiming}/>启用本地计时导出（08c）</label>
+      <div className="prefs timing-controls">
         <label>场景<select disabled={!online||!timingExport.enabled} value={timingMode} onChange={e=>setTimingMode(e.target.value)}>
           <option value="cold">冷启动 (cold)</option>
           <option value="warm">热启动 (warm)</option>
@@ -441,12 +484,10 @@ function App(){
         <button type="button" disabled={!online||!timingExport.enabled} onClick={()=>send("timing_export_arm",{mode:timingMode,sentence:Number(timingSentence)||1})}>标记下一句</button>
         <button type="button" disabled={!online||!timingExport.armed} onClick={()=>send("timing_export_cancel")}>取消本句</button>
         <button type="button" className="primary" disabled={!online||!timingExport.eventCount} onClick={()=>send("timing_export_save")}>导出脱敏 JSONL</button>
-        <button type="button" disabled={!online||!timingExport.eventCount} onClick={()=>{
-          if(confirm("清空本轮计时和未完成的标记？未导出的记录将丢失，已导出的文件会保留。"))send("timing_export_reset")
-        }}>重置本轮</button>
+        <TimingReset state={timingExport} online={online}/>
       </div>
       {timingExport.armed&&<p>待采集：{timingExport.armed.mode} 第 {timingExport.armed.sentence} 句</p>}
-      {timingExport.lastExportPath&&<p>上次成功导出至 <code dir="ltr">{timingExport.lastExportPath}</code>。再次导出会自动编号，保留旧文件。</p>}
+      {timingExport.lastExportPath&&<p>上次成功导出至 <code dir="ltr">{timingExport.lastExportPath}</code>。{timingUpdated?"此后有新记录，请重新导出。":""}再次导出会自动编号，保留旧文件。</p>}
      </section>
      <section><h3>运行日志</h3><pre>{logs.join("\n")||"暂无记录"}</pre></section></>}
    </main></>

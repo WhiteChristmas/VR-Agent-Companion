@@ -2,6 +2,7 @@ import {whaleRest,whaleRequest,whaleBlendSeconds,WhaleTouches,WhaleAttention,gla
 import {GazeExpressionController} from "./gazeController.mjs"
 import {WhaleDynamics} from "./dynamics.mjs"
 import {applyWhaleLighting} from "./whaleLighting.mjs"
+import {loadPreview,previewInfo,disposePreview} from "./diagnostics.mjs"
 import {hitsHem,HemSpring,canPullHem,vrmHemJoints} from "./hem.mjs"
 import React,{useEffect,useRef,useState} from "react"
 import * as THREE from "three"
@@ -88,14 +89,20 @@ function portraitMaterial(source,renderer,modelFile){
   return material
 }
 
-export function Avatar({pet,modelFile,onPortrait}) {
+export function Avatar({pet,modelFile,onPreview}) {
   const ref=useRef(), act=useRef(), onPet=useRef(), latest=useRef(pet), gaze=useRef({x:0,y:0}), [error,setError]=useState(false)
   const [still,setStill]=useState(false)
+  const [attempt,retry]=useState(0)
   useEffect(()=>{
     const el=ref.current
+    onPreview?.({file:modelFile,phase:"loading"})
+    function failed(){
+      setError(true)
+      onPreview?.({file:modelFile,phase:"failed"})
+    }
     let renderer
     try {renderer=new THREE.WebGLRenderer({alpha:true,antialias:true})}
-    catch {setError(true);return}
+    catch {failed();return}
     el.appendChild(renderer.domElement)
     const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(-1,1,1,-1,0.01,100)
     camera.position.set(0,0,15)
@@ -289,18 +296,20 @@ export function Avatar({pet,modelFile,onPortrait}) {
       bodyActions.clear()
       active=null
     }
-    new GLTFLoader().load(modelFile,g=>{
-      if(closed)return
+    const request=new AbortController()
+    let pending=true
+    loadPreview(modelFile,request.signal,bytes=>new GLTFLoader().parseAsync(bytes,"./")).then(({g,sha256})=>{
+      if(closed){disposePreview(g.scene);return}
       model=g.scene
-      const portrait=Boolean(g.parser.json.asset.extras?.source)
-      const stationary=!g.animations.length
+      const info=previewInfo(modelFile,g,sha256)
+      const {portrait,stationary}=info
       setStill(stationary)
-      onPortrait?.(portrait ? (stationary ? "static" : "animated") : false)
       const baseYaw=portrait?0:stationary?Math.PI*50/180:-0.29
       model.userData.baseYaw=baseYaw
       model.rotation.y=baseYaw
       const box=new THREE.Box3().setFromObject(model,true)
       const size=box.getSize(new THREE.Vector3())
+      if(!Number.isFinite(size.y)||size.y<=0)throw Error("Empty preview model")
       const scale=(portrait?1.92:1.68)/size.y
       model.userData.fitWidth=size.x*scale*.525
       model.scale.setScalar(scale)
@@ -339,7 +348,7 @@ export function Avatar({pet,modelFile,onPortrait}) {
         }})
       }
       fit()
-      if(stationary)return
+      if(stationary)return info
       mixer=new THREE.AnimationMixer(model)
       model.traverse(o=>{
         if(o.isBone&&o.name.toLowerCase()==="head")head=o
@@ -460,25 +469,35 @@ export function Avatar({pet,modelFile,onPortrait}) {
       }
       onPet.current(latest.current)
       draw(0)
-    },undefined,()=>setError(true))
-    return ()=>{
+      return info
+    }).then(info=>{
+      if(closed)return
+      pending=false
+      onPreview?.(info)
+    }).catch(()=>{
+      if(closed)return
+      pending=false
+      close()
+      failed()
+    })
+    function close(){
+      if(closed)return
+      closed=true
+      request.abort()
+      if(pending)onPreview?.({file:modelFile,phase:"cancelled"})
       clearTimeout(seatTimer)
       document.removeEventListener("visibilitychange",visibility)
       onPet.current=null
       gaze.current={x:0,y:0}
       for(const [type,fn] of Object.entries(handlers))el.removeEventListener(type,fn,true)
-      closed=true;resize.disconnect();cancelAnimationFrame(frame);act.current=null
-      const textures=new Set()
-      scene.traverse(o=>{if(o.isMesh){
-        o.geometry.dispose()
-        for(const value of Object.values(o.material))if(value?.isTexture)textures.add(value)
-        o.material.dispose()
-        o.skeleton?.dispose()
-      }})
-      textures.forEach(t=>t.dispose())
-      renderer.dispose();renderer.domElement.remove()
+      resize.disconnect();cancelAnimationFrame(frame);act.current=null
+      disposePreview(model)
+      renderer.dispose()
+      renderer.forceContextLoss()
+      renderer.domElement.remove()
     }
-  },[modelFile])
+    return close
+  },[modelFile,onPreview,attempt])
   useEffect(()=>{
     const previous=latest.current
     latest.current=pet
@@ -494,5 +513,7 @@ export function Avatar({pet,modelFile,onPortrait}) {
   }
   function onPointerLeave(){gaze.current={x:0,y:0}}
 
-  return <div className="avatar" ref={ref} onPointerMove={onPointerMove} onPointerLeave={onPointerLeave} onClick={()=>act.current?.("wave",true)} style={still?{cursor:"default"}:undefined} title={still?"静态模型":"点击打招呼"}>{error&&"模型暂不可用"}</div>
+  return <div className="avatar" ref={ref} onPointerMove={onPointerMove} onPointerLeave={onPointerLeave} onClick={()=>act.current?.("wave",true)} style={still?{cursor:"default"}:undefined} title={error?"模型暂不可用":still?"静态模型":"点击打招呼"}>
+    {error&&<button type="button" onClick={e=>{e.stopPropagation();setError(false);retry(n=>n+1)}}>加载失败，点击重试</button>}
+  </div>
 }

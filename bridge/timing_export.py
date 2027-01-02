@@ -13,7 +13,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
-from voice_bench import BENCHMARK_SENTENCES, MODES
+from voice_bench import BENCHMARK_SENTENCES, MODES, ROLE_NAMES
 
 
 class TimingExporter:
@@ -32,6 +32,9 @@ class TimingExporter:
         self._closed_aliases: set[str] = set()
         self._events: list[dict[str, Any]] = []
         self._last_export_path: str | None = None
+        self._last_export_count = 0
+        self.role_id: str | None = None
+        self.skip_reason: str | None = None
 
     def _alias(self, raw_connection_id: str) -> str:
         existing = self._aliases.get(raw_connection_id)
@@ -65,6 +68,9 @@ class TimingExporter:
             "eventCount": len(self._events),
             "counts": counts,
             "lastExportPath": self._last_export_path,
+            "lastExportEventCount": self._last_export_count,
+            "roleId": self.role_id,
+            "skipReason": self.skip_reason,
         }
 
     def start(self, *, mode: str = "warm", sentence: int = 1) -> dict[str, Any]:
@@ -80,6 +86,7 @@ class TimingExporter:
     def stop(self) -> dict[str, Any]:
         self.enabled = False
         self._armed = None
+        self.skip_reason = None
         # End the capture interval. Keep exported samples (including missing
         # acknowledgements), but never reuse their aliases after a restart.
         self._aliases.clear()
@@ -96,6 +103,9 @@ class TimingExporter:
         self._closed_aliases.clear()
         self._events.clear()
         self._last_export_path = None
+        self._last_export_count = 0
+        self.role_id = None
+        self.skip_reason = None
         self.next_sentence = 1
         return self.status()
 
@@ -110,12 +120,14 @@ class TimingExporter:
         if (target_mode, sentence) in self._recorded_slots:
             raise ValueError(f"{target_mode} 第 {sentence} 句已记录")
         self.mode = target_mode
+        self.skip_reason = None
         self._armed = (target_mode, sentence)
         self.next_sentence = sentence
         return self.status()
 
     def cancel_armed(self) -> dict[str, Any]:
         self._armed = None
+        self.skip_reason = None
         return self.status()
 
     def _advance(self, mode: str, sentence: int) -> None:
@@ -128,7 +140,7 @@ class TimingExporter:
     def _bind_sample(self, alias: str, turn_id: int) -> tuple[str, int] | None:
         key = (alias, turn_id)
         if key in self._bound_turns:
-            return self._bound_turns[key]
+            return None
         if self._armed is None or alias in self._closed_aliases:
             return None
         slot = self._armed
@@ -140,6 +152,7 @@ class TimingExporter:
         self._recorded_slots.add(slot)
         self._events.append({
             "type": "sample",
+            "roleId": self.role_id,
             "mode": slot[0],
             "sentence": slot[1],
             "connectionId": alias,
@@ -148,14 +161,26 @@ class TimingExporter:
         self._advance(slot[0], slot[1])
         return slot
 
-    def on_turn_started(self, raw_connection_id: str, turn_id: int) -> bool:
+    def on_turn_started(self, raw_connection_id: str, turn_id: int, *,
+                        role_id: str = "naiwa", spoken: bool = True) -> bool:
         if not self.enabled or self._armed is None:
             return False
         if not isinstance(raw_connection_id, str) or not raw_connection_id:
             return False
         if type(turn_id) is not int or turn_id <= 0:
             return False
+        if not spoken:
+            self.skip_reason = "text"
+            return False
+        if (not isinstance(role_id, str) or role_id not in ROLE_NAMES
+                or self.role_id is not None and role_id != self.role_id):
+            self.skip_reason = "role"
+            return False
         alias = self._alias(raw_connection_id)
+        if alias in self._closed_aliases or (alias, turn_id) in self._bound_turns:
+            return False
+        self.role_id = role_id
+        self.skip_reason = None
         return self._bind_sample(alias, turn_id) is not None
 
     def record_timing(
@@ -243,6 +268,7 @@ class TimingExporter:
         else:
             raise ValueError("计时文件编号已用完，请先归档旧记录。")
         self._last_export_path = str(target)
+        self._last_export_count = len(self._events)
         return {
             "path": str(target),
             "count": len(self._events),

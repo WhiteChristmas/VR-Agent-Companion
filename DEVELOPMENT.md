@@ -10,6 +10,15 @@
 
 以 `app/build.gradle.kts` 的 `versionName` 为准，升级时递增 `versionCode`。同步桌面 package 与锁文件、服务端 pyproject 与 uv.lock、vibelab.yaml、AGENTS.md 和版本记录。运行 `node --test tools/project.test.mjs` 检查一致性。提交配置的版本与后台在审版本分别记录在[路线图](ROADMAP.md)。
 
+<a id="version-diagnostics"></a>
+### 核对实际版本与角色
+
+1. 使用包含本轮修改的开发构建。头显点控制台左上角「PICO · 诊断」，Windows 在「设置 → 版本诊断」查看。两端分别点「复制诊断」。电脑显示最近一次预览，头显显示当前舞台。旧安装包不会因仓库更新而增加入口。
+2. 对照应用版本、构建号、源码提交前 12 位和修改状态。代码来自 Git 时以构建时工作区为准。标有本地修改的包还需要原工作副本才能复现。隔离工作副本由构建工具传入 `SAC_BUILD_REVISION` 和 `SAC_BUILD_TREE`，缺少可靠来源时显示未知。切勿根据 6.1.0（36）直接推断所属渠道。
+3. 对照加载结果、模型版号与 SHA-256 前 12 位。电脑读实际交给 Three.js 的字节。头显读取舞台加载成功的文件，打开诊断时才计算摘要。大肥鱼的制作版号来自 `asset.extras.remaster`。电脑与头显可以使用不同精度的文件，各自核对对应文件的完整摘要。未预览、正在加载、失败或已回退时先检查所选角色和模型配对。
+
+### 安装包检查
+
 先按[资源说明](ASSETS.md)检查干净构建，再用 `desktop/build/VRCompanion.exe --preview` 生成概览和迷你窗口截图。预览会向构建目录写入 `preview.png` 和 `mini.png`，再次核对打包清单前请将截图移出。请勿将本机回环地址填入独立头显。详见[试用记录](TASKS.md#trial-600)。
 
 <a id="pc-codex"></a>
@@ -255,18 +264,18 @@ try {
 
 ### 生成延迟报告
 
-也可在 Windows 控制中心「设置 → 08c 语音计时导出（默认关闭）」开启采集，逐句选择场景（`cold`/`warm`/`barge_in`）与编号 1–20 并点击「标记下一句」，结束后点击「导出脱敏 JSONL」生成可直接导入的 `build/acceptance/voice-timing-<mode>.jsonl`（仅含临时代号 `c1`/`c2` 与数值字段）。
+在 Windows 控制中心「设置 → 08c 语音计时导出」开启采集，默认关闭。逐句选择场景（`cold`、`warm`、`barge_in`）和编号 1–20，点击「标记下一句」。结束后点击「导出脱敏 JSONL」。文件位于所选工作区的 `build/acceptance/voice-timing-<role>-<mode>.jsonl`，含临时连接代号、角色代号、样本编号和计时字段。文件名中的场景表示最后选中的场景。
 
-**标记前先等上一句结束。** 点击「标记下一句」后，第一个发出音频首包的轮次会占用该编号。多台头显连接时请只让待测头显发起对话。绑定后，回执必须来自同一连接和同一轮次，先前未标记的轮次即使此时才返回回执也不会占用编号。
+**标记前先等上一句结束。** 第一条带语音识别计时且发出首包的标记样本锁定本轮角色。文字输入与其他角色的请求不占用编号。换回原角色可继续，改测其他角色要先导出再重置。多台头显连接时只让待测头显发起对话，避免同角色串入。回执必须来自同一连接和同一轮次。
 
-关闭采集前请等待最后一条播放回执。关闭时尚未确认的样本会保留在报告中并记为 `missing_ack`，重新开启也不会补写。设置页分别显示已标记、收到播放回执、等待回执和缺少回执的句数。收到回执只表示有响应，阶段缺失或来源不支持仍可能在验收表中标为失败。需要重测同一编号时，请先导出当前记录，确认上次成功导出的路径已更新，再点击「重置本轮」并确认。重置不删除磁盘文件。同一场景重复导出会保留已有文件，例如 `voice-timing-warm.jsonl`、`voice-timing-warm-2.jsonl`。每份文件包含当时整轮记录，生成验收表时使用所需的一份，避免拼接后同一场景的句子编号重复。写入失败时先检查目录权限与磁盘空间，在关闭服务或重置前重试。
+关闭采集前等候最后一条播放回执。关闭时尚未确认的样本会记为 `missing_ack`，重新开启也不会补写。收到回执后仍需核对阶段是否完整。导出后如有新回执，重新导出再重置。已有文件会保留，新文件自动追加编号。每份文件包含当时整轮记录，同一角色取对应的一份，避免拼接后重复计数。写入失败时先检查目录权限和磁盘空间，在关闭服务或重置前重试。
 
 先用 `cd bridge` 和 `uv run python -m unittest -v test_voice_bench` 验证统计。离线套件使用文本输入和模拟播放数据，来源标为 `synthetic`，跳过语音识别的样本会显示空的识别统计。设备报告单独生成，每份文件只放一组相同设备、网络、角色和引擎配置的测量。
 
 在本地准备 UTF-8 JSONL。每句先写一行 `sample` 标注，再放对应的桌面 `timing` 事件。连接断开时保留 `offline` 事件的类型和连接编号。仅摘取计时字段，去掉进程消息的 `@vr ` 前缀，用一致的代号替换连接编号。不要保存完整进程日志、对话、令牌或网络地址。以下数据只演示格式。
 
 ```jsonl
-{"type":"sample","mode":"warm","sentence":1,"connectionId":"a","turnId":1}
+{"type":"sample","roleId":"naiwa","mode":"warm","sentence":1,"connectionId":"a","turnId":1}
 {"type":"timing","connectionId":"a","turnId":1,"endpoint":200,"asr":120,"firstSentence":340,"synthesis":550,"send":5,"audioSource":"audio_track","receiveMs":8,"writeMs":20,"playback":65}
 {"type":"offline","connectionId":"a"}
 ```
@@ -288,6 +297,22 @@ python -X utf8 bridge/acceptance.py report
 2. 按表尾选项填写设备、网络、角色、引擎、预热和回退情况。系统版本只填数字和点组成的版本字符串。帧耗时 P95 和峰值内存填正数，缺失的测量保留 `null`。逐项填写“待验”“通过”或“失败”。不要填设备序列号、账号、网络地址或对话。
 3. 按[延迟报告格式](#生成延迟报告)准备同一环境的标注文件。运行 `python -X utf8 bridge/acceptance.py report --events "$env:TEMP/voice-run.jsonl"` 更新 `report.md`。每次生成都会改写摘要，不带计时文件时三组都标为待验。输入须为标注后的 JSONL，不接受模拟报告或完整进程日志。
 4. 摘要只输出固定字段、汇总值和失败句子编号。核对实机版本、填齐环境、确认已预热且没有回退，并且热启动 20 句全部成功后，才对该组判断 3 秒目标。计时来源需由测试者确认。真实听感、帧耗时与资源分发仍需人工复核。
+
+<a id="voice-matrix"></a>
+### 三角色共 180 句验收
+
+每个角色独立录制三个场景，各 20 句。初次执行 `init-all` 会为三个角色分别创建表单。按上文核对两端版本，填写各自的 `record.json`。示例使用最后一个场景为打断恢复的三份记录，实际路径以导出结果为准。
+
+```powershell
+$dir = "build/acceptance"
+python -X utf8 bridge/acceptance.py init-all --dir $dir
+python -X utf8 bridge/acceptance.py report-all --dir $dir `
+  --naiwa "$dir/voice-timing-naiwa-barge_in.jsonl" `
+  --whale "$dir/voice-timing-whale-barge_in.jsonl" `
+  --dragon "$dir/voice-timing-dragon-barge_in.jsonl"
+```
+
+汇总写入 `report-all.md`。省略某个角色的文件参数会保留其 60 个空位。三份表单需要相同提交、版本和构建号。带标签的记录须与表单角色一致。旧的无角色标记数据可单独用 `report` 复核。混用标签或把同一角色文件填给另一个角色会报错。各阶段中位数只用成功样本，优先复测最耗时的环节。三种场景均要核对首尾杂音和插话残音。
 
 ## 接口与数据边界
 

@@ -15,31 +15,42 @@ if (!(Test-Path node_modules/.bin/esbuild.cmd)) {
     npm.cmd ci --no-audit --no-fund
     if ($LASTEXITCODE) { throw 'npm ci failed' }
 }
-npm.cmd run build
-if ($LASTEXITCODE) { throw 'UI build failed' }
-Copy-Item index.html build/ui
+$selected = @()
 foreach ($role in "whale","dragon") {
     if ($OriginalDragon -and $role -eq "dragon") {
         Copy-Item "../app/src/main/assets/dragon.glb" "build/ui/dragon.glb"
+        $selected += "dragon.glb=original"
         continue
     }
     $portrait = "../app/src/main/assets/$role-portrait.glb"
-    $model = if (Test-Path $portrait) { $portrait } else { "../app/src/main/assets/$role.glb" }
+    $model = if (Test-Path -LiteralPath $portrait -PathType Leaf) { $portrait } else { "../app/src/main/assets/$role.glb" }
+    $kind = if ($model -eq $portrait) { "portrait" } else { "original" }
     $detail = "../build/portraits/$role-desktop.glb"
-    if ((Test-Path $portrait) -and (Test-Path $detail) -and (Test-Path "$detail.sha256")) {
-        $pair = (Get-Content "$detail.sha256" -Raw).Trim()
-        if ($pair -eq "$((Get-FileHash $portrait).Hash) $((Get-FileHash $detail).Hash)") {
+    if (Test-Path -LiteralPath $detail -PathType Leaf) {
+        $pair = if (Test-Path -LiteralPath "$detail.sha256" -PathType Leaf) {
+            [IO.File]::ReadAllText((Resolve-Path -LiteralPath "$detail.sha256").Path).Trim()
+        }
+        if ($kind -eq "original") {
+            $kind = "orphan"
+        } elseif ($pair -and $pair -eq "$((Get-FileHash $portrait).Hash) $((Get-FileHash $detail).Hash)") {
             $model = $detail
+            $kind = "desktop"
         } else {
+            $kind = "unpaired"
             Write-Warning "Ignoring mismatched desktop portrait for $role"
         }
     }
     Copy-Item $model "build/ui/$role.glb"
+    $selected += "$role.glb=$kind"
 }
 & "$PSScriptRoot/build-icon.ps1"
 $asset = '../app/src/main/assets/naiwa-animated.glb'
-if (!(Test-Path $asset)) { $asset = '../app/src/main/assets/naiwa.glb' }
+if (Test-Path -LiteralPath $asset -PathType Leaf) { $selected += "avatar.glb=animated" }
+else { $asset = '../app/src/main/assets/naiwa.glb'; $selected += "avatar.glb=original" }
 Copy-Item $asset build/ui/avatar.glb
+npm.cmd run build -- @selected
+if ($LASTEXITCODE) { throw 'UI build failed' }
+Copy-Item index.html build/ui
 $productVersion = (Get-Content -Raw package.json | ConvertFrom-Json).version
 if ($productVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a numeric desktop version' }
 Set-Content -Encoding ASCII build/Version.cs ('[assembly: System.Reflection.AssemblyFileVersion("' + $productVersion + '.0")]')

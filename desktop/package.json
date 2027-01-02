@@ -2,7 +2,7 @@
   "name": "space-agent-companion",
   "version": "6.1.0",
   "scripts": {
-    "build": "esbuild src.jsx --bundle --minify --outfile=build/ui/app.js"
+    "build": "node build-ui.mjs"
   },
   "type": "commonjs",
   "dependencies": {

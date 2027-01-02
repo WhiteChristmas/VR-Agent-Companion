@@ -6,6 +6,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.picospatialdemo.pa7f3c912.ui.voice.CompanionRole
+import com.example.picospatialdemo.pa7f3c912.ui.voice.AvatarAsset
+import com.example.picospatialdemo.pa7f3c912.ui.voice.ModelPhase
+import com.example.picospatialdemo.pa7f3c912.ui.voice.modelLabel
 import com.example.picospatialdemo.pa7f3c912.ui.voice.Event
 import com.example.picospatialdemo.pa7f3c912.ui.voice.Headwear
 import com.example.picospatialdemo.pa7f3c912.ui.voice.MAX_CHARACTER_HEIGHT_M
@@ -32,11 +35,15 @@ internal fun MotionPanel(state: VoiceUiState, send: (Event) -> Unit, modifier: M
             CompanionRole.WHALE -> "大肥鱼 · 蓝发鲸鱼娘，推理写代码很认真，私下爱干饭也爱摸鱼；千万别当面叫她大肥鱼。"
             CompanionRole.DRAGON -> "龙娘 · 嘴硬心软的小研究员。被夸时，尾巴总会先出卖她。"
         }, style = PicoTheme.typography.bodyLarge)
-        val assets = androidx.compose.ui.platform.LocalContext.current.assets
-        val portrait = remember(state.role) { "${state.role.id}-portrait.glb" in assets.list("").orEmpty() }
+        val model = state.stageModel
         val description = when {
-            portrait && state.role == CompanionRole.WHALE -> "自动动作 · 上善无形 / ZipZipPipe / AI Girls 3D"
-            portrait -> "设计 ZipZipPipe · 3D 改编 AI Girls 3D"
+            model?.phase != ModelPhase.READY || model.fallback -> model.modelLabel()
+            model.asset == AvatarAsset.WHALE_PORTRAIT -> when (model.whale?.vrm) {
+                true -> "${model.modelLabel()} · 上善无形 / ZipZipPipe / ニケ (Nike)"
+                false -> "大肥鱼 · 上善无形 / ZipZipPipe / AI Girls 3D"
+                null -> "大肥鱼 · 原画 上善无形 / 设计 ZipZipPipe"
+            }
+            model.asset == AvatarAsset.DRAGON_PORTRAIT -> "设计 ZipZipPipe · 3D 改编 AI Girls 3D"
             else -> "动作会随对话、心情和任务进度自动变化。"
         }
         Text(description, style = PicoTheme.typography.bodySmall,

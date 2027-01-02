@@ -13,6 +13,45 @@ from voice_bench import device_report
 
 
 class TimingExporterTests(unittest.TestCase):
+    def test_exported_count_tracks_ack_arriving_after_save(self):
+        exp = TimingExporter(enabled=True)
+        exp.arm_sentence(1)
+        exp.on_turn_started("a", 1, role_id="dragon")
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "timing.jsonl"
+            exp.export_jsonl(target)
+            exp.record_timing("a", 1, playback=10)
+            self.assertEqual(exp.status()["lastExportEventCount"], 1)
+            self.assertEqual(exp.status()["eventCount"], 2)
+            exp.export_jsonl(target)
+            self.assertEqual(exp.status()["lastExportEventCount"], 2)
+            self.assertEqual(exp.reset()["lastExportEventCount"], 0)
+
+    def test_cannot_export_unrecognized_role_or_claim_another_characters_record(self):
+        exp = TimingExporter(enabled=True)
+        exp.arm_sentence(1)
+        self.assertFalse(exp.on_turn_started("host", 1, role_id="private-path"))
+        self.assertTrue(exp.on_turn_started("host", 2, role_id="whale"))
+        exp.stop()
+        exp.start()
+        exp.arm_sentence(2)
+        self.assertFalse(exp.on_turn_started("host", 3, role_id="dragon"))
+        self.assertTrue(exp.on_turn_started("host", 4, role_id="whale"))
+        self.assertNotIn("private", str(exp.events()) + str(exp.status()))
+        self.assertEqual(device_report(exp.events())["roleId"], "whale")
+        for other in (None, "dragon", "private-host"):
+            events = exp.events()
+            if other is None:
+                del events[-1]["roleId"]
+            else:
+                events[-1]["roleId"] = other
+            with self.assertRaises(ValueError):
+                device_report(events)
+        exp.reset()
+        exp.arm_sentence(1)
+        self.assertTrue(exp.on_turn_started("host", 5, role_id="dragon"))
+        self.assertEqual(exp.status()["roleId"], "dragon")
+
     def test_repeated_exports_preserve_previous_runs_and_report_actual_path(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "voice-timing-warm.jsonl"

@@ -2,7 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {record,display,labels,taskActionHint} from "./cli.mjs"
-import {updateClients,offlineTasks,approvalQueue,pairQueue,matchesMemoryContext,reduceCodexState,connectionSummary,timingProgress} from "./connections.mjs"
+import {updateClients,offlineTasks,approvalQueue,pairQueue,matchesMemoryContext,reduceCodexState,connectionSummary,timingProgress,timingRoleNotice,timingExportRisk} from "./connections.mjs"
 
 test("late disconnect preserves the new socket and its tasks at the same IP",()=>{
   const old={peer:"192.0.2.5",connectionId:"old",type:"status"}
@@ -202,4 +202,29 @@ test("timing progress separates pending, acknowledged and missing turns",()=>{
   assert.match(text,/缺少回执 2 句/)
   assert.doesNotMatch(timingProgress({recordedCount:2,ackCount:2,pendingCount:0}),/缺少|等待/)
   assert.equal(timingProgress({recordedCount:1}),"已标记 1 句")
+})
+
+test("08c announces the locked role and skipped input without claiming an unavailable lock",()=>{
+  assert.equal(timingRoleNotice({enabled:true}),"")
+  assert.equal(timingRoleNotice({enabled:false,roleId:null}),"")
+  assert.match(timingRoleNotice({enabled:true,roleId:null}),/首句有效语音/)
+  assert.match(timingRoleNotice({enabled:true,roleId:null,skipReason:"text"}),/文字输入不占用.*标记保留/)
+  assert.match(timingRoleNotice({enabled:true,roleId:null,skipReason:"role"}),/无法识别/)
+  for(const [roleId,label] of [["naiwa","奶蛙"],["whale","大肥鱼"],["dragon","龙娘"]]){
+    const notice=timingRoleNotice({roleId,enabled:true,skipReason:"role"})
+    assert.ok(notice.includes(label))
+    assert.match(notice,/标记保留.*切回原角色.*先导出再重置/)
+    assert.ok(timingRoleNotice({roleId,enabled:false}).includes(label))
+  }
+  assert.doesNotMatch(timingRoleNotice({roleId:"private",enabled:true}),/private/)
+})
+
+test("08c distinguishes unsaved data, prior exports, late receipts and legacy services",()=>{
+  const saved={eventCount:2,lastExportEventCount:2,lastExportPath:"local.jsonl"}
+  assert.equal(timingExportRisk({}),"")
+  assert.equal(timingExportRisk(saved),"")
+  assert.match(timingExportRisk({eventCount:1}),/未导出/)
+  assert.match(timingExportRisk({...saved,eventCount:3}),/新记录/)
+  assert.match(timingExportRisk({...saved,pendingCount:2}),/2 句等待播放回执/)
+  assert.match(timingExportRisk({...saved,lastExportEventCount:undefined}),/无法确认/)
 })
