@@ -2,6 +2,12 @@
 
 这里记录用户可见变化及验证范围。未来计划见 [ROADMAP.md](ROADMAP.md)。
 
+## 2027-01-03 · 三角色模型库与国区草稿
+
+- [Space Agent Companion Models](https://github.com/WhiteChristmas/Space-Agent-Companion-Models) 已提供[独立下载](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/tag/models-v56)。大肥鱼包含 V55 着装动画、V56 试衣体 Blender 工程与静态预览，龙娘为自制青绿动画版，奶蛙为自制静态版。两个仓库的 README 均加入实际模型渲染图。白龙娘、精修奶蛙及其动画版仍保留在本机，见[各角色使用范围](ASSETS.md#model-library)。
+- 四个 GLB 均通过 glTF Validator 2.0.0-dev.3.10 检查，零错误、零警告。V55 发布副本补齐切线并清理零权重索引，保留原动画和有效蒙皮数据。V56 公开工程重新打开后，六段动作的 18 个采样姿态与工作母版的细分身体顶点一致。八个发布附件的大小与 SHA-256 已在 GitHub 上复核。未替换应用资源，未做头显验收。
+- 国区 Vibe Lab 6.1.0 草稿仅更新介绍和版本说明。已从云端读回文案，核对图标、封面和详情图引用与原草稿一致。未提交审核，国区线上保持 6.0.0，国际区未变更。
+
 ## 本地评审 · 大肥鱼 V56 素体
 
 - [V56 赤脚素体](docs/WHALE_BODY56.md)从小腿下端重建双脚与五趾，保留单独的鞋内足形。调整肩背、腰胯、膝周、腕部和手指权重。

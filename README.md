@@ -23,7 +23,8 @@
   <a href="CONTRIBUTING.md">Contributing</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="SECURITY.md">Security</a> ·
-  <a href="ASSETS.md">Assets</a>
+  <a href="ASSETS.md">Assets</a> ·
+  <a href="https://github.com/WhiteChristmas/Space-Agent-Companion-Models">3D Model Library</a>
 </p>
 
 > **6.1.0 · Voice update** (`versionCode 36`): PICO headset, Windows Control Center, and local bridge share the same version. Update the Windows bridge as well as the headset to get faster local CosyVoice replies. See [ROADMAP.md](ROADMAP.md) and [TASKS.md](TASKS.md#trial-600) for current status and open on-device checks.
@@ -163,12 +164,28 @@ Reference measurements (RTX 5070 Laptop GPU, single local Chinese sentence; excl
 <a id="character-gallery"></a>
 ## Character Gallery & Spatial Experience
 
+[![From left to right, the static Naiwa model, Mingyue in her V55 outfit and the animated teal dragon](https://raw.githubusercontent.com/WhiteChristmas/Space-Agent-Companion-Models/models-v56/images/collection.png)](https://github.com/WhiteChristmas/Space-Agent-Companion-Models)
+
+[Browse the model library](https://github.com/WhiteChristmas/Space-Agent-Companion-Models) · [Download files and checksums](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/tag/models-v56) · [Credits and terms](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/blob/models-v56/CREDITS.md)
+
+| Character | Available models | Preview |
+| --- | --- | --- |
+| 奶蛙 · Naiwa | [Static GLB](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/download/models-v56/naiwa.glb) · default companion | [Three views and local animation setup](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/tree/main/naiwa) |
+| 大肥鱼 · Mingyue | [V55 animated GLB](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/download/models-v56/whale-v55-animated.glb) · [V56 Blender study](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/download/models-v56/whale-v56-fitting.blend) | [Outfit views and rig guide](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/tree/main/whale) |
+| 龙娘 · Dragon | [Animated teal dragon GLB](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/download/models-v56/dragon.glb) · 26 joints | [Three views and build instructions](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/tree/main/dragon) |
+
+The gallery shows the downloadable models at different scales. The dressed whale in the center is V55. V56 is a separate fitting study for editing body proportions and foot motion. These downloads leave the app's bundled models unchanged.
+
+Mingyue was created by 上善无形, with maid design by ZipZipPipe and a [3D model by ニケ (Nike)](https://github.com/tegnike/deepseek-chan-vrm). Space Agent Companion adapted the mesh, materials, rig and animations under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). See [ASSETS.md](ASSETS.md) for each character's terms.
+
+### Optional Naiwa looks
+
 | Classic | Beanie | Headphones |
 | :---: | :---: | :---: |
 | ![Naiwa classic model](docs/images/look-0.png) | ![Naiwa wearing a beanie inside the mini studio](docs/images/look-4.png) | ![Naiwa wearing headphones inside the mini studio](docs/images/look-5.png) |
 
-- **Three companions**: Default **奶蛙 (Naiwa)** with classic, beanie, and headphone looks plus an optional mini studio, alongside **DeepSeek 大肥鱼** and **GPT 龙娘**. Rebuild the animated originals with `uv run --project bridge python tools/animate_naiwa.py whale` / `dragon`. See [ASSETS.md](ASSETS.md) for optional local assets and redistribution terms.
-- **Automatic gestures & static guard**: Animated models automatically rotate non-repeating gestures based on tone, activity, and task outcomes, returning to listening on barge-in. Headsets report loaded animation clips; static models (such as an optional white dragon portrait) never trigger animations while keeping mood and subtitle feedback, and switching clears prior gesture history.
+- **Three companions** include **奶蛙 (Naiwa)**, **DeepSeek 大肥鱼** and **GPT 龙娘**. The optional local Naiwa model adds three looks and a mini studio. Rebuild the original animated whale or dragon with `uv run --project bridge python tools/animate_naiwa.py whale` or `uv run --project bridge python tools/animate_naiwa.py dragon`.
+- **Automatic gestures** follow conversational tone, activity and task outcomes. Interrupting brings the character back to listening. Static models keep mood and subtitle feedback.
 - **Spatial interaction & photos**: Turns toward the PICO volume viewpoint without eye tracking, supports bounded drag, double-tap recenter, and long-press hug. **空间** lets you pick a gallery image for on-device 3-region lighting analysis (no camera permission) and asks for confirmation before sending to a vision-capable model.
 - **Useful voice & text commands**: `挥挥手`, `跳个舞`, `先敬礼，然后鼓掌两次，最后鞠躬`, `查看记忆`, `暂停记忆`, `下次提醒我…`, `先别打扰` (snoozes proactive nudges for 1 hour). Optional local wake word: `NAIWA_WAKE_WORD=奶蛙奶蛙`.
 

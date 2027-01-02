@@ -5,7 +5,7 @@
 <a id="character-next"></a>
 ## 三角色 · 下一批制作与验收
 
-按[三角色制作计划](ROADMAP.md#character-next)分工。当前素体为 [V56](docs/WHALE_BODY56.md)，着装候选为 [V55](docs/WHALE_GREETING55.md)，稳定对照为 V19。三视图与逐帧证据保存在本机，仓库只记录复现方法与汇总。
+按[三角色制作计划](ROADMAP.md#character-next)分工。当前素体为 [V56](docs/WHALE_BODY56.md)，着装候选为 [V55](docs/WHALE_GREETING55.md)，稳定对照为 V19。评审母版与逐帧证据保存在本机。公开下载和多角度预览见[独立模型库](ASSETS.md#model-library)。
 
 ### V56 · 素体和赤脚支撑
 

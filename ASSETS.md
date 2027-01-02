@@ -3,9 +3,22 @@
 | 文件 | 来源与用途 |
 | --- | --- |
 | `whale.glb`、`dragon.glb` | 本仓库程序化生成的原版角色，复用动作和口型。可从源码重新生成。 |
-| `naiwa.glb`、`naiwa-gaga.wav` | 现有奶蛙模型和合成口头禅。沿用原有来源和限制，见 [README](README.md)。 |
-| `*-portrait.glb` | 用户本机可选形象。大肥鱼和白龙娘各有独立骨骼和口型层。禁止提交到本仓库，也不要公开带这些文件的安装包、构建目录和截图。 |
+| `naiwa.glb`、`naiwa-gaga.wav` | [项目自制的静态奶蛙](https://github.com/WhiteChristmas/Space-Agent-Companion/blob/676ea0a/README.md)与合成口头禅。模型库仅收录模型。 |
+| `*-portrait.glb` | 两端本机加载的可选形象。保留 Git 忽略规则。不要提交这些工作副本或公开附带它们的安装包、构建目录和截图。大肥鱼单独整理的公开版本见下表。 |
 | 本地参考音频、模型权重、录音与语音样本 | 保存在被 Git 忽略的本地目录。仅使用有权使用的文件。 |
+
+<a id="model-library"></a>
+## 公开模型库
+
+[Space Agent Companion Models](https://github.com/WhiteChristmas/Space-Agent-Companion-Models) 集中管理三个角色。[首批模型下载](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/releases/tag/models-v56)与应用发布分开，下载模型不会改变客户端默认资源。每个版本分别标明来源、修改和适用条件。
+
+| 角色 | 公开文件 | 使用范围与本机资源 |
+| --- | --- | --- |
+| [大肥鱼](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/tree/main/whale) | V55 着装动画 GLB、V56 试衣体 Blender 工程与静态 GLB | 基于 [ニケ（Nike）的 VRM](https://github.com/tegnike/deepseek-chan-vrm/blob/main/README.zh-CN.md#使用条款)。原作「溟月」为上善无形，女仆设计为 ZipZipPipe。Space Agent Companion 修改了造型、骨骼、权重和动作。公开改作沿用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans)，保留署名、链接和修改记录，限非商业使用。 |
+| [龙娘](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/tree/main/dragon) | 项目自制的青绿龙娘 `dragon.glb` | 白龙娘另按 [AI Girls 3D 使用说明](https://github.com/dora2114/ai-girls-3d/blob/main/NOTICE.md)署名并在本机非商业展示。独立模型再分发范围未确认。 |
+| [奶蛙](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/tree/main/naiwa) | 项目自制的静态奶蛙 `naiwa.glb` | gyz6666 的 [精修版](https://github.com/gyz6666/naiwa-static-model)及据此制作的六个动画版本仅在本机使用。[上游模型条款](https://github.com/gyz6666/naiwa-static-model/blob/main/LICENSE.md)限学习、练习和非商业使用，网页代码的 MIT 许可不适用于模型。 |
+
+发布时从已核对来源的版本导出副本，清除本机路径、无关参考和临时数据，随文件保留[署名与修改说明](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/blob/models-v56/CREDITS.md)、许可和 [SHA-256 校验值](https://github.com/WhiteChristmas/Space-Agent-Companion-Models/blob/models-v56/SHA256SUMS.txt)。模型库只收录逐项核对过的模型及相应渲染图。工作母版、原始参考、音频、凭据、日志和应用构建产物仍保留在本机。大肥鱼的许可不扩展到其他角色或应用代码。
 
 ## 原版龙娘骨骼预览
 
